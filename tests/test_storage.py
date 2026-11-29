@@ -4,7 +4,7 @@ import time
 import unittest
 
 from app import storage
-from app.sensors import Reading
+from app.sensors import HistoryPoint, Reading
 
 
 def _reading(device_id: str, nickname: str, humidity: int, temperature: float = 21.5) -> Reading:
@@ -58,6 +58,17 @@ class StorageTest(unittest.TestCase):
 
         hist = storage.history(self.db, since_ts=0)
         self.assertEqual([p["humidity"] for p in hist["a"]["points"]], [41])
+
+    def test_history_overlap_does_not_duplicate(self) -> None:
+        base = int(time.time()) // 900 * 900
+        first = [HistoryPoint("a", "Wohnzimmer", base + i * 900, 21.0, 40 + i, True) for i in range(4)]
+        # zweite Abfrage überlappt mit der ersten und bringt einen neuen Wert
+        second = [HistoryPoint("a", "Wohnzimmer", base + i * 900, 21.0, 40 + i, True) for i in range(1, 5)]
+        storage.insert_history(self.db, first)
+        storage.insert_history(self.db, second)
+
+        points = storage.history(self.db, since_ts=0)["a"]["points"]
+        self.assertEqual([p["humidity"] for p in points], [40, 41, 42, 43, 44])
 
     def test_same_timestamp_is_not_duplicated(self) -> None:
         now = int(time.time())

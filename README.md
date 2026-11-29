@@ -63,6 +63,9 @@ dort einen Namen, übernimmt das Dashboard ihn bei der nächsten Abfrage.
 - `GET /api/sensors` – letzter Messwert pro Sensor (Temperatur, Feuchte, Online-Status, Alter)
 - `GET /api/history?hours=24` – Verlauf der letzten Stunden, gruppiert nach Sensor (1–2160 Std.)
 
+Hinweis: Der Hub liefert nur 24 Stunden Verlauf. Ältere Werte stammen aus der lokalen
+Datenbank, die jede Stunde ergänzt wird.
+
 ## Projektstruktur
 
 ```
@@ -85,8 +88,10 @@ python -m unittest discover -s tests -t .
 
 - **Status „offline“:** Der Hub aktualisiert den Online-Status batteriebetriebener
   Sensoren nur langsam. Ein entfernter Sensor kann noch längere Zeit als online gelten.
-- **Berichtsintervall:** Der Sensor meldet seine Werte im Intervall von `report_interval`
-  (meist wenige Minuten). Kürzere Abfragen bringen keine neueren Werte.
+- **Verlauf:** Der Sensor speichert im Hub alle 15 Minuten einen Mittelwert, der Hub
+  behält die letzten 24 Stunden. Die stündliche Abfrage holt alle diese Werte ab, es
+  gehen also keine Zwischenwerte verloren, solange der Rechner mindestens einmal
+  pro Tag läuft. Ist er länger aus, fehlt der Zeitraum, der über 24 Stunden zurückliegt.
 - **Kein Login-Schutz:** Das Dashboard hat keine Anmeldung. Im Heimnetz betreiben, nicht
   direkt ins Internet freigeben.
 - Die Zugangsdaten liegen in `.env` im Klartext. Die Datei ist per `.gitignore` vom Repo ausgeschlossen.

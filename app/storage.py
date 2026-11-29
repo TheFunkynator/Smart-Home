@@ -6,7 +6,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.sensors import Reading
+from app.sensors import HistoryPoint, Reading
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS readings (
@@ -40,6 +40,24 @@ def insert_readings(db_path: str, ts: int, readings: list[Reading]) -> None:
     rows = [
         (ts, r.device_id, r.nickname, r.temperature, r.humidity, int(r.online))
         for r in readings
+    ]
+    with closing(_connect(db_path)) as conn, conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO readings "
+            "(ts, device_id, nickname, temperature, humidity, online) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+
+
+def insert_history(db_path: str, points: list[HistoryPoint]) -> None:
+    """Speichert Verlaufswerte. Doppelte Zeitpunkte pro Sensor werden ersetzt,
+    sodass sich überlappende Abfragen gefahrlos wiederholen lassen."""
+    if not points:
+        return
+    rows = [
+        (p.ts, p.device_id, p.nickname, p.temperature, p.humidity, int(p.online))
+        for p in points
     ]
     with closing(_connect(db_path)) as conn, conn:
         conn.executemany(

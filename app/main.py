@@ -26,11 +26,16 @@ STATIC_DIR = Path(__file__).parent / "static"
 async def _poll_forever(poller: HubPoller, settings: Settings) -> None:
     while True:
         try:
-            readings = await poller.read_all()
+            result = await poller.poll()
             ts = int(time.time())
-            storage.insert_readings(settings.db_path, ts, readings)
+            storage.insert_readings(settings.db_path, ts, result.readings)
+            storage.insert_history(settings.db_path, result.history)
             storage.prune(settings.db_path, settings.retention_days)
-            log.info("%d Sensor(en) gespeichert", len(readings))
+            log.info(
+                "%d aktuelle Werte, %d Verlaufswerte gespeichert",
+                len(result.readings),
+                len(result.history),
+            )
         except asyncio.CancelledError:
             raise
         except Exception:
