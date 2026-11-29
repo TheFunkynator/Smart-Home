@@ -24,7 +24,7 @@ User-facing docs are in German (README.md, ANLEITUNG_WINDOWS.md).
 - For UI changes, render with Playwright at phone size (412 px) in dark and light mode.
 
 ## Open items
-- Exports missing for "Referenz Schlafzimmer" and "feuchte Ecke oben" (add to `seed/`).
+- Export missing for "feuchte Ecke oben" (add to `seed/`).
 - Optional: Windows autostart (Aufgabenplanung), Tailscale for access away from home, temperature chart, alerts.
 - Known data fact: no readings from 3 Sep to 15 Nov 2026 (hub offline); the chart shows this as a gap.
 
