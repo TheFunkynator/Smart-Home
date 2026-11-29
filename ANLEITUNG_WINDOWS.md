@@ -12,7 +12,8 @@ sobald du deinen PC einschaltest und dich anmeldest.
 
 ## Schritt 2: Projekt herunterladen
 
-1. Öffne https://github.com/TheFunkynator/Smart-Home und wechsle oben links auf den Branch
+1. Öffne https://github.com/TheFunkynator/Smart-Home (das Repository ist privat, du musst bei
+   GitHub angemeldet sein) und wechsle oben links auf den Branch
    `claude/tapo-sensors-dashboard-09mvk8`.
 2. Klicke auf den grünen Button **„Code“** und dann auf **„Download ZIP“**.
 3. Entpacke die ZIP-Datei an einen festen Ort, z. B. `C:\Smart-Home`.
@@ -65,3 +66,20 @@ bei „Bei Netzbetrieb in den Energiesparmodus wechseln“ auf **„Nie“**.
 - **„Python wurde nicht gefunden“:** Python neu installieren und das Häkchen bei „Add python.exe to PATH“ setzen.
 - **Keine Sensoren sichtbar:** Prüfe `TAPO_HUB_IP` und die Zugangsdaten in `.env`. Der PC muss im selben Netz wie der Hub sein.
 - **Handy kann nicht öffnen:** Firewall-Freigabe prüfen, und ob PC und Handy im selben WLAN sind.
+
+## Programm aktualisieren
+
+Wenn es eine neue Version gibt:
+
+1. Das schwarze Fenster des Dashboards schließen.
+2. Wie in Schritt 2 die ZIP-Datei von GitHub herunterladen und entpacken.
+3. Alle Dateien und Ordner daraus nach `C:\Smart-Home` kopieren und bei der Nachfrage
+   **„Dateien im Ziel ersetzen“** wählen. Deine Datei `.env` und die Messwerte (Ordner `data`)
+   bleiben dabei erhalten, weil sie nicht in der ZIP-Datei sind.
+4. `start.bat` doppelklicken.
+
+## Ältere Werte importieren
+
+Im Dashboard ganz unten gibt es den Bereich **„Ältere Werte aus der Tapo-App importieren“**.
+Dort wählst du den Sensor und die Datei aus, die dir die Tapo-App per E-Mail geschickt hat
+(Anleitung dazu steht direkt auf der Seite). Das funktioniert auch vom Handy aus.

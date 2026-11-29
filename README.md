@@ -93,9 +93,15 @@ wird der Import abgelehnt, weil dann vermutlich der falsche Sensor gewählt wurd
 
 ## Aktualisieren (Windows)
 
-Doppelklick auf `update.bat`. Das lädt die neueste Version von GitHub und ersetzt die
-Programmdateien. `.env` und der Ordner `data` (die Messwerte) bleiben unverändert. Vorher das
-schwarze Fenster des Dashboards schließen und danach `start.bat` neu starten.
+Das Repository ist privat, deshalb gibt es keinen automatischen Download. So geht es von Hand:
+
+1. Das schwarze Fenster des Dashboards schließen.
+2. Im Browser (bei GitHub angemeldet) das Repository öffnen, den Branch wählen und
+   **Code → Download ZIP** klicken. Die ZIP-Datei entpacken.
+3. Alle Dateien und Ordner aus dem entpackten Ordner nach `C:\Smart-Home` kopieren und bei der
+   Nachfrage **„Dateien im Ziel ersetzen“** wählen. Die Datei `.env` und der Ordner `data` (die
+   Messwerte) sind nicht in der ZIP-Datei und bleiben deshalb unverändert.
+4. `start.bat` doppelklicken.
 
 ## Projektstruktur
 
