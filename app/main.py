@@ -68,6 +68,9 @@ async def _update_forever(settings: Settings) -> None:
         if not changed:
             continue
         log.info("Neue Version geladen (%d Datei(en))", len(changed))
+        if updater.touches_seed_data(changed):
+            # nicht bis zum nächsten stündlichen Abruf warten
+            await run_in_threadpool(seed.apply_seeds, settings.db_path, settings.timezone)
         if not updater.needs_restart(changed):
             continue  # Webseite/Messwerte wirken ohne Neustart
         if os.environ.get("SMART_HOME_SUPERVISED") == "1":

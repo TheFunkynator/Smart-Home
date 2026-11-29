@@ -84,6 +84,11 @@ def needs_restart(changed: list[str]) -> bool:
     )
 
 
+def touches_seed_data(changed: list[str]) -> bool:
+    """Wurden mitgelieferte Messwerte (Ordner seed/) geändert?"""
+    return any(path.startswith("seed/") for path in changed)
+
+
 def update(
     target: Path,
     url: str = DEFAULT_URL,

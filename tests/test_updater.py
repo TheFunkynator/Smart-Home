@@ -92,6 +92,13 @@ class NeedsRestartTest(unittest.TestCase):
         self.assertFalse(updater.needs_restart([]))
 
 
+class TouchesSeedDataTest(unittest.TestCase):
+    def test_detects_seed_changes(self) -> None:
+        self.assertTrue(updater.touches_seed_data(["README.md", "seed/sensors.json"]))
+        self.assertFalse(updater.touches_seed_data(["app/seed.py", "README.md"]))
+        self.assertFalse(updater.touches_seed_data([]))
+
+
 class VersionEndpointTest(unittest.TestCase):
     def test_version_changes_with_page_content(self) -> None:
         from app import main
