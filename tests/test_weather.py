@@ -108,6 +108,59 @@ class ErrorTest(unittest.TestCase):
         self.assertIn("nicht erreichbar", str(ctx.exception))
 
 
+class CertificateTest(unittest.TestCase):
+    def _ssl_error(self) -> urllib.error.URLError:
+        import ssl
+
+        return urllib.error.URLError(ssl.SSLCertVerificationError("certificate has expired"))
+
+    def test_falls_back_to_next_certificate_list(self) -> None:
+        import ssl
+
+        first, second = ssl.create_default_context(), ssl.create_default_context()
+        seen = []
+
+        def fake_urlopen(request, timeout=None, context=None):
+            seen.append(context)
+            if context is first:
+                raise self._ssl_error()
+            return io.BytesIO(b'{"ok": true}')
+
+        with mock.patch.object(weather, "_contexts", return_value=[first, second]):
+            with mock.patch("urllib.request.urlopen", fake_urlopen):
+                self.assertEqual(weather._get_json("http://x", {}), {"ok": True})
+        self.assertEqual(seen, [first, second])
+
+    def test_all_lists_failing_gives_clear_message(self) -> None:
+        import ssl
+
+        with mock.patch.object(weather, "_contexts", return_value=[ssl.create_default_context()] * 2):
+            with mock.patch("urllib.request.urlopen", side_effect=self._ssl_error()):
+                with self.assertRaises(weather.WeatherError) as ctx:
+                    weather._get_json("http://x", {})
+        self.assertIn("ertifikat", str(ctx.exception))
+        self.assertIn("Uhrzeit", str(ctx.exception))
+
+    def test_other_network_errors_do_not_retry(self) -> None:
+        import ssl
+
+        calls = []
+
+        def fail(request, timeout=None, context=None):
+            calls.append(1)
+            raise urllib.error.URLError("keine Verbindung")
+
+        with mock.patch.object(weather, "_contexts", return_value=[ssl.create_default_context()] * 2):
+            with mock.patch("urllib.request.urlopen", fail):
+                with self.assertRaises(weather.WeatherError):
+                    weather._get_json("http://x", {})
+        self.assertEqual(len(calls), 1)
+
+    def test_bundled_certificate_list_is_used_first(self) -> None:
+        contexts = weather._contexts()
+        self.assertGreaterEqual(len(contexts), 2)  # certifi + System
+
+
 class SyncTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

@@ -6,6 +6,7 @@ gerundet. Das Wetter-Raster des Dienstes ist ohnehin gröber (rund 10 km).
 
 import json
 import logging
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -37,24 +38,53 @@ class Place:
     lon: float
 
 
+def _contexts() -> list[ssl.SSLContext]:
+    """Zertifikatslisten zum Prüfen der HTTPS-Verbindung: zuerst die mitgelieferte aktuelle Liste
+    (certifi), danach die des Systems. Unter Windows scheitert die Systemliste manchmal an
+    abgelaufenen Zertifikaten in der Kette („certificate has expired“)."""
+    contexts = []
+    try:
+        import certifi
+
+        contexts.append(ssl.create_default_context(cafile=certifi.where()))
+    except Exception:  # certifi fehlt oder ist defekt: dann bleibt die Systemliste
+        pass
+    contexts.append(ssl.create_default_context())
+    return contexts
+
+
 def _get_json(url: str, params: dict, timeout: float = 30) -> dict:
     request = urllib.request.Request(
         f"{url}?{urllib.parse.urlencode(params)}", headers={"User-Agent": "smart-home-dashboard"}
     )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as err:
-        reason = ""
+    last_error: Exception | None = None
+    for context in _contexts():
         try:
-            reason = json.load(err).get("reason", "")
-        except (ValueError, OSError):
-            pass
-        if err.code == 429:
-            raise WeatherError("Das Tageslimit des Wetterdienstes ist erreicht. Später erneut versuchen.") from err
-        raise WeatherError(f"Wetterdienst meldet Fehler {err.code}. {reason}".strip()) from err
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as err:
-        raise WeatherError(f"Wetterdienst nicht erreichbar ({err}).") from err
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as err:
+            reason = ""
+            try:
+                reason = json.load(err).get("reason", "")
+            except (ValueError, OSError):
+                pass
+            if err.code == 429:
+                raise WeatherError("Das Tageslimit des Wetterdienstes ist erreicht. Später erneut versuchen.") from err
+            raise WeatherError(f"Wetterdienst meldet Fehler {err.code}. {reason}".strip()) from err
+        except urllib.error.URLError as err:
+            last_error = err
+            if isinstance(err.reason, ssl.SSLError):
+                continue  # Zertifikat nicht prüfbar: mit der nächsten Liste versuchen
+            break
+        except (TimeoutError, ValueError, OSError) as err:
+            last_error = err
+            break
+    if isinstance(getattr(last_error, "reason", None), ssl.SSLError):
+        raise WeatherError(
+            "Das Sicherheitszertifikat des Wetterdienstes konnte nicht geprüft werden. "
+            "Bitte Datum und Uhrzeit des PCs kontrollieren."
+        ) from last_error
+    raise WeatherError(f"Wetterdienst nicht erreichbar ({last_error}).") from last_error
 
 
 def _search(query: str, country: str | None) -> list[Place]:
