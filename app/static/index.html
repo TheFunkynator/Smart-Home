@@ -7,141 +7,13 @@
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon.svg">
-  <meta name="theme-color" content="#2b7bd6">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Raumklima">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-  <style>
-    :root {
-      --bg: #f4f6f8;
-      --card: #ffffff;
-      --text: #1d2630;
-      --muted: #6b7785;
-      --border: #e1e6ec;
-      --dry: #d9891b;
-      --ok: #2e9e5b;
-      --humid: #2b7bd6;
-      --offline: #9aa4af;
-      --temp: #d2553f;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #12161b;
-        --card: #1c2229;
-        --text: #e8edf2;
-        --muted: #8d99a6;
-        --border: #2a323b;
-        --dry: #f0a94a;
-        --ok: #4cc27f;
-        --humid: #5aa6f0;
-        --offline: #66707b;
-        --temp: #f07a64;
-      }
-    }
-    :root[data-theme="dark"] {
-      --bg: #12161b;
-      --card: #1c2229;
-      --text: #e8edf2;
-      --muted: #8d99a6;
-      --border: #2a323b;
-      --dry: #f0a94a;
-      --ok: #4cc27f;
-      --humid: #5aa6f0;
-      --offline: #66707b;
-      --temp: #f07a64;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    }
-    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-    header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-    h1 { font-size: 1.5rem; margin: 0; }
-    .meta { color: var(--muted); font-size: 0.875rem; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-    }
-    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .name { font-weight: 600; }
-    .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
-    .humidity { font-size: 3rem; font-weight: 700; line-height: 1; margin: 14px 0 4px; }
-    .humidity small { font-size: 1.25rem; font-weight: 500; margin-left: 2px; }
-    .label { font-size: 0.875rem; font-weight: 600; }
-    .temp { margin-top: 12px; color: var(--temp); font-weight: 600; }
-    .updated { margin-top: 8px; color: var(--muted); font-size: 0.8125rem; }
-    .band-dry { color: var(--dry); }
-    .band-ok { color: var(--ok); }
-    .band-humid { color: var(--humid); }
-    .band-offline { color: var(--offline); }
-    .panel {
-      margin-top: 16px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-    }
-    .panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
-    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-    .panel-head h2 { margin: 0; }
-    .controls { display: flex; gap: 8px 12px; flex-wrap: wrap; }
-    .range { display: flex; gap: 4px; flex-wrap: wrap; }
-    .range button {
-      font: inherit; font-size: 0.875rem; color: var(--text); background: transparent;
-      border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer;
-    }
-    .range button[aria-pressed="true"] { background: var(--humid); border-color: var(--humid); color: #fff; }
-    .hint { color: var(--muted); font-size: 0.875rem; margin: 0 0 12px; }
-    .import-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
-    .import-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; color: var(--muted); }
-    .import-form select, .import-form input[type="file"] {
-      font: inherit; color: var(--text); background: var(--bg);
-      border: 1px solid var(--border); border-radius: 8px; padding: 8px; max-width: 100%;
-    }
-    .import-form button {
-      font: inherit; font-weight: 600; color: #fff; background: var(--humid);
-      border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer;
-    }
-    .import-form button:disabled { opacity: 0.6; cursor: progress; }
-    #import-result { margin: 12px 0 0; }
-    #import-result.ok { color: var(--ok); }
-    #import-result.fail { color: var(--temp); }
-    .chart-wrap { position: relative; height: 320px; }
-    .empty { color: var(--muted); padding: 24px 0; text-align: center; }
-    .error { color: var(--temp); }
-    .navlink { margin: 0 0 10px; font-size: 0.9375rem; }
-    .navlink a { color: var(--humid); }
-    details.panel > summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; }
-    details.panel[open] > summary { margin-bottom: 8px; }
-
-    /* Handy: kompakt, zwei Karten pro Zeile */
-    @media (max-width: 640px) {
-      main { padding: 10px; }
-      header { margin-bottom: 10px; }
-      h1 { font-size: 1.25rem; }
-      .meta { font-size: 0.75rem; }
-      .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-      .card { padding: 12px; border-radius: 12px; }
-      .card-head { flex-direction: column; align-items: flex-start; gap: 6px; }
-      .name { font-size: 0.9rem; line-height: 1.25; overflow-wrap: anywhere; }
-      .badge { font-size: 0.6875rem; padding: 1px 7px; }
-      .humidity { font-size: 2.25rem; margin: 8px 0 0; }
-      .humidity small { font-size: 1rem; }
-      .label { display: none; }
-      .temp { margin-top: 4px; font-size: 0.9375rem; }
-      .updated { margin-top: 4px; font-size: 0.75rem; }
-      .panel { margin-top: 10px; padding: 12px; border-radius: 12px; }
-      .panel-head h2 { font-size: 1rem; }
-      .range button { padding: 3px 10px; font-size: 0.8125rem; }
-      .chart-wrap { height: 240px; }
-      .import-form select, .import-form input[type="file"], .import-form button { width: 100%; }
-      .import-form label { width: 100%; }
-    }
-  </style>
+  <script src="/static/ios.js"></script>
+  <link rel="stylesheet" href="/static/ios.css">
 </head>
 <body>
 <main>
@@ -150,7 +22,7 @@
     <div class="meta" id="status">Lade Daten …</div>
   </header>
 
-  <p class="navlink"><a href="/analyse">Wetter &amp; Analyse →</a></p>
+  <a class="row-link" href="/analyse">Wetter &amp; Analyse</a>
 
   <section class="cards" id="cards" aria-live="polite"></section>
 
@@ -206,7 +78,7 @@
   // die Seite selbst abdunkelt (dann kennt die Seite ihr Farbschema nicht).
   const CHART_TEXT = "#7b8591";
   const CHART_GRID = "rgba(128, 128, 128, 0.22)";
-  const PALETTE = ["#2b7bd6", "#2e9e5b", "#d9891b", "#8e5bd6", "#d2553f", "#1aa3a3", "#c2417f", "#6b7785"];
+  const PALETTE = ["#0a84ff", "#30d158", "#ff9f0a", "#bf5af2", "#ff453a", "#64d2ff", "#ff375f", "#8e8e93"];
 
   const MAX_HOURS = 24 * 365 * 20;  // "Alles"
   let rangeHours = 24;               // 0 = Alles
@@ -291,7 +163,7 @@
         backgroundColor: PALETTE[i % PALETTE.length],
         borderWidth: 2,
         pointRadius: 0,
-        tension: 0.25,
+        tension: 0.3,
         spanGaps: false,
       };
     });
@@ -329,14 +201,14 @@
               count: 7,
               callback: tickLabel,
             },
-            grid: { color: CHART_GRID },
+            grid: { display: false },
           },
           y: metric === "humidity"
             ? { min: 0, max: 100, ticks: { color: CHART_TEXT, callback: (v) => `${v} %` }, grid: { color: CHART_GRID } }
             : { grace: "8%", ticks: { color: CHART_TEXT, callback: (v) => `${v} °C` }, grid: { color: CHART_GRID } },
         },
         plugins: {
-          legend: { labels: { color: CHART_TEXT, boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } },
+          legend: { labels: { color: CHART_TEXT, boxWidth: 8, boxHeight: 8, padding: 14, font: { size: 12 } } },
           tooltip: {
             callbacks: {
               title: (items) => new Date(items[0].parsed.x).toLocaleString("de-DE"),

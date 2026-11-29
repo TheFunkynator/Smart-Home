@@ -26,6 +26,12 @@ User-facing docs are in German (README.md, ANLEITUNG_WINDOWS.md).
 - Open-Meteo's weather endpoints could not be called from the cloud sandbox (shared IP, HTTP 429), so the real
   response format was only tested with fixtures. Check the first real run on the user's PC.
 
+## Design
+- Apple/iOS look, requested by the user: shared `app/static/ios.css` (tokens, cards, segmented controls via
+  `.range`) and `app/static/ios.js` (Chart.js defaults). Pages only add markup and chart code. Dark mode uses
+  pure black like iOS. Chart text/grid use neutral greys so they stay readable under browser forced dark mode.
+- `/api/version` hashes all files in `app/static/`, so CSS/JS changes reload open pages.
+
 ## Rules
 - The repo is public: no secrets or personal data. Only the sensor CSVs in `seed/` were explicitly approved.
 - Never touch `.env` or `data/` (apply_zip protects them). Keep all readings, no automatic deletion.

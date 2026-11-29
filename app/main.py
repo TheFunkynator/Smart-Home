@@ -147,8 +147,10 @@ def analyse_page() -> FileResponse:
 def version() -> dict:
     """Kennung der laufenden Version. Ändert sie sich, lädt sich die Webseite neu."""
     digest = hashlib.sha1(STARTED_AT.encode())
-    for name in ("index.html", "manifest.webmanifest"):
-        digest.update((STATIC_DIR / name).read_bytes())
+    for path in sorted(STATIC_DIR.iterdir()):
+        if path.is_file():
+            digest.update(path.name.encode())
+            digest.update(path.read_bytes())
     return {"version": digest.hexdigest()[:12]}
 
 

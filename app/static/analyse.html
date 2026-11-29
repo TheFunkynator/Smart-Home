@@ -5,73 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wetter &amp; Analyse</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-  <style>
-    :root {
-      --bg: #f4f6f8; --card: #ffffff; --text: #1d2630; --muted: #6b7785; --border: #e1e6ec;
-      --accent: #2b7bd6; --ok: #2e9e5b; --warn: #d9891b; --bad: #d2553f;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #12161b; --card: #1c2229; --text: #e8edf2; --muted: #8d99a6; --border: #2a323b;
-        --accent: #5aa6f0; --ok: #4cc27f; --warn: #f0a94a; --bad: #f07a64;
-      }
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    main { max-width: 1000px; margin: 0 auto; padding: 14px; }
-    header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-    h1 { font-size: 1.4rem; margin: 0; }
-    a { color: var(--accent); }
-    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-top: 12px; }
-    .panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
-    .hint { color: var(--muted); font-size: 0.875rem; margin: 0 0 10px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    input, select, button { font: inherit; }
-    input[type="search"], select { color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; }
-    input[type="search"] { flex: 1 1 180px; }
-    button { color: #fff; background: var(--accent); border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; font-weight: 600; }
-    button.ghost { color: var(--text); background: transparent; border: 1px solid var(--border); font-weight: 500; }
-    button:disabled { opacity: .6; cursor: progress; }
-    .places { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
-    .places button { width: 100%; text-align: left; color: var(--text); background: var(--bg); border: 1px solid var(--border); font-weight: 500; }
-    .ok { color: var(--ok); } .fail { color: var(--bad); } .muted { color: var(--muted); }
-    .finding { padding: 10px 0; border-top: 1px solid var(--border); }
-    .finding:first-of-type { border-top: 0; }
-    .finding b { display: block; }
-    .bar { height: 6px; border-radius: 3px; background: var(--border); margin-top: 6px; overflow: hidden; }
-    .bar i { display: block; height: 100%; background: var(--accent); }
-    .scroll { overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; font-size: 0.875rem; min-width: 560px; }
-    th, td { text-align: right; padding: 6px 8px; border-top: 1px solid var(--border); white-space: nowrap; }
-    th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 128px; position: sticky; left: 0; background: var(--card); }
-    td small { display: block; color: var(--muted); font-size: 0.75rem; }
-    th { color: var(--muted); font-weight: 500; border-top: 0; }
-    .chart-wrap { position: relative; height: 260px; }
-    .event { padding: 10px 0; border-top: 1px solid var(--border); font-size: 0.9375rem; }
-    .event:first-of-type { border-top: 0; }
-    .event .when { font-weight: 600; }
-    .tag { display: inline-block; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); margin-right: 4px; }
-    .range { display: flex; gap: 4px; flex-wrap: wrap; }
-    .range button { color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; font-size: 0.875rem; font-weight: 500; }
-    .range button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-    .head h2 { margin: 0; }
-    .verdict2 { margin: 10px 0 6px; }
-    .verdict { font-size: 1.0625rem; font-weight: 600; margin: 0 0 8px; }
-    .facts { margin: 8px 0; padding-left: 18px; }
-    .facts li { margin-bottom: 6px; }
-    details.more { margin-top: 12px; }
-    details.more > summary { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; font-weight: 600; cursor: pointer; }
-    .footer { color: var(--muted); font-size: 0.8125rem; margin: 16px 0 24px; }
-    @media (max-width: 640px) { main { padding: 10px; } .panel { padding: 12px; border-radius: 12px; margin-top: 10px; } .chart-wrap { height: 220px; } }
-  </style>
+  <script src="/static/ios.js"></script>
+  <link rel="stylesheet" href="/static/ios.css">
 </head>
 <body>
 <main>
   <header>
+    <a class="back" href="/">Raumklima</a>
     <h1>Wetter &amp; Analyse</h1>
-    <a href="/">← Raumklima</a>
   </header>
 
   <section class="panel" id="loc-panel">
@@ -383,8 +327,8 @@
     const values = cats.flatMap((c) => [c.rh_mean, c.ref_rh]).filter((v) => v !== null);
     const min = Math.max(0, Math.floor((Math.min(...values) - 8) / 5) * 5);
     const max = Math.min(100, Math.ceil((Math.max(...values) + 8) / 5) * 5);
-    const bars = [{ label: report.target, data: cats.map((c) => c.rh_mean), backgroundColor: "#2b7bd6" }];
-    if (cats.some((c) => c.ref_rh !== null)) bars.push({ label: "Referenz-Räume", data: cats.map((c) => c.ref_rh), backgroundColor: "#2e9e5b" });
+    const bars = [{ label: report.target, data: cats.map((c) => c.rh_mean), backgroundColor: "#0a84ff" }];
+    if (cats.some((c) => c.ref_rh !== null)) bars.push({ label: "Referenz-Räume", data: cats.map((c) => c.ref_rh), backgroundColor: "#30d158" });
     charts.rain = new Chart(canvas, {
       type: "bar",
       data: { labels: cats.map((c) => [c.label, `${c.days} Tage`]), datasets: bars },
@@ -395,7 +339,7 @@
           y: { min, max, ticks: { color: CHART_TEXT, callback: (v) => `${v} %` }, grid: { color: CHART_GRID } },
         },
         plugins: {
-          legend: { labels: { color: CHART_TEXT, boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } },
+          legend: { labels: { color: CHART_TEXT, boxWidth: 8, boxHeight: 8, padding: 14, font: { size: 12 } } },
           tooltip: { callbacks: {
             title: (items) => { const c = cats[items[0].dataIndex]; return `${c.label} (${c.rule}), ${c.days} Tage`; },
             label: (i) => `${i.dataset.label}: ${nf(i.parsed.y)} %`,
@@ -415,21 +359,21 @@
     const xMin = days.length ? x(days[0]) : 0, xMax = days.length ? x(days[days.length - 1]) : 1;
     const spanDays = (xMax - xMin) / 86400000;
     const tick = (v) => new Date(v).toLocaleDateString("de-DE", spanDays > 300 ? { month: "2-digit", year: "2-digit" } : { day: "2-digit", month: "2-digit" });
-    const xAxis = { type: "linear", min: xMin, max: xMax, ticks: { color: CHART_TEXT, count: 6, callback: tick }, grid: { color: CHART_GRID } };
-    const legend = { labels: { color: CHART_TEXT, boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } };
+    const xAxis = { type: "linear", min: xMin, max: xMax, ticks: { color: CHART_TEXT, count: 6, callback: tick }, grid: { display: false } };
+    const legend = { labels: { color: CHART_TEXT, boxWidth: 8, boxHeight: 8, padding: 14, font: { size: 12 } } };
     const common = { responsive: true, maintainAspectRatio: false, interaction: { mode: "nearest", axis: "x", intersect: false } };
     const line = (label, key, color, extra = {}) => ({ label, data: days.map((d) => ({ x: x(d), y: d[key] })), borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, spanGaps: false, tension: 0.2, ...extra });
 
     charts.rh = new Chart($("c-rh"), {
       type: "line",
-      data: { datasets: [line(report.target, "rh_mean", "#2b7bd6"), line("Referenz", "ref_rh", "#2e9e5b")] },
+      data: { datasets: [line(report.target, "rh_mean", "#0a84ff"), line("Referenz", "ref_rh", "#30d158")] },
       options: { ...common, scales: { x: xAxis, y: { ticks: { color: CHART_TEXT, callback: (v) => `${v} %` }, grid: { color: CHART_GRID } } }, plugins: { legend } },
     });
     charts.wx = new Chart($("c-wx"), {
       data: {
         datasets: [
-          { type: "bar", label: "Regen (mm pro Tag)", data: days.map((d) => ({ x: x(d), y: d.rain })), backgroundColor: "rgba(90,166,240,0.55)", yAxisID: "y1", barThickness: spanDays > 120 ? 2 : 4 },
-          line("Außentemperatur (°C)", "out_t", "#d2553f", { type: "line", yAxisID: "y" }),
+          { type: "bar", label: "Regen (mm pro Tag)", data: days.map((d) => ({ x: x(d), y: d.rain })), backgroundColor: "rgba(10,132,255,0.5)", yAxisID: "y1", barThickness: spanDays > 120 ? 2 : 4 },
+          line("Außentemperatur (°C)", "out_t", "#ff453a", { type: "line", yAxisID: "y" }),
         ],
       },
       options: { ...common, scales: { x: xAxis,
@@ -441,8 +385,8 @@
     charts.sc = new Chart($("c-sc"), {
       type: "scatter",
       data: { datasets: [
-        { label: "trocken (unter 5 mm Regen in 3 Tagen)", data: pts.filter((d) => (d.rain_3d ?? 0) < 5).map(dot), backgroundColor: "rgba(217,137,27,0.8)", pointRadius: 3 },
-        { label: "nass (ab 5 mm in 3 Tagen)", data: pts.filter((d) => (d.rain_3d ?? 0) >= 5).map(dot), backgroundColor: "rgba(90,166,240,0.85)", pointRadius: 3 },
+        { label: "trocken (unter 5 mm Regen in 3 Tagen)", data: pts.filter((d) => (d.rain_3d ?? 0) < 5).map(dot), backgroundColor: "rgba(255,159,10,0.85)", pointRadius: 3 },
+        { label: "nass (ab 5 mm in 3 Tagen)", data: pts.filter((d) => (d.rain_3d ?? 0) >= 5).map(dot), backgroundColor: "rgba(10,132,255,0.85)", pointRadius: 3 },
       ] },
       options: { ...common, interaction: { mode: "nearest", intersect: true },
         scales: { x: { title: { display: true, text: "Außentemperatur (Tagesmittel, °C)", color: CHART_TEXT }, ticks: { color: CHART_TEXT }, grid: { color: CHART_GRID } },
