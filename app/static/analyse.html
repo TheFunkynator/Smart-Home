@@ -72,10 +72,10 @@
     <h2>Standort</h2>
     <div id="loc-info"></div>
     <div id="loc-form" hidden>
-      <p class="hint">Gib nur Ort oder Postleitzahl ein, nicht deine Adresse. Der Ort wird auf etwa 1 km gerundet nur auf deinem PC gespeichert.
+      <p class="hint">Gib nur den Ortsnamen ein, nicht deine Adresse. Der Ort wird auf etwa 1 km gerundet nur auf deinem PC gespeichert.
         Ortssuche und Wetterdaten kommen von open-meteo.com.</p>
       <form class="row" id="search-form">
-        <input type="search" id="q" placeholder="Ort oder Postleitzahl" autocomplete="off" required minlength="2">
+        <input type="search" id="q" placeholder="Ortsname, z. B. Freiburg" autocomplete="off" required minlength="2">
         <button type="submit" id="search-btn">Suchen</button>
       </form>
       <ul class="places" id="places"></ul>
@@ -151,7 +151,7 @@
     list.replaceChildren(); msg.className = "hint"; msg.textContent = "Suche …"; btn.disabled = true;
     try {
       const { places } = await getJson(`/api/geocode?q=${encodeURIComponent($("q").value.trim())}`);
-      msg.textContent = places.length ? "Wähle den passenden Ort:" : "Nichts gefunden. Versuche es mit der Postleitzahl oder einem größeren Nachbarort.";
+      msg.textContent = places.length ? "Wähle den passenden Ort:" : "Nichts gefunden. Versuche es mit einem größeren Nachbarort.";
       for (const p of places) {
         const b = el("button", { type: "button" }, p.name);
         b.addEventListener("click", () => saveLocation(p));

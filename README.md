@@ -96,7 +96,7 @@ wird der Import abgelehnt, weil dann vermutlich der falsche Sensor gewählt wurd
 Die Seite `/analyse` („Wetter & Analyse“, Link auf der Startseite) hilft herauszufinden, ob die Feuchte an
 einem Sensor mit dem Wetter draußen zusammenhängt, zum Beispiel bei einer Wärmebrücke an der Fassade.
 
-- **Standort:** Dort Ort oder Postleitzahl eingeben (nicht die Adresse). Der Ort wird auf 0,01 Grad
+- **Standort:** Dort den Ortsnamen eingeben (nicht die Adresse, Postleitzahlen findet die Ortssuche nicht zuverlässig). Der Ort wird auf 0,01 Grad
   (rund 1 km) gerundet nur in der lokalen Datenbank gespeichert, nie im Projekt. Ortssuche und Wetterdaten
   kommen von [Open-Meteo](https://open-meteo.com/) (kostenlos, ohne Schlüssel, CC BY 4.0).
 - **Wetterdaten:** Stundenwerte für Temperatur, Luftfeuchte, Taupunkt, Regen, Wind und Bewölkung. Sie werden

@@ -67,6 +67,20 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(places[0], weather.Place("Münster, Nordrhein-Westfalen, Deutschland", 51.96, 7.63))
         self.assertEqual(places[1].name, "Münster, Deutschland")
         self.assertEqual(get.call_args.args[1]["name"], "Münster")
+        self.assertEqual(get.call_args.args[1]["countryCode"], "DE")  # zuerst nur Deutschland
+
+    def test_falls_back_to_worldwide_search(self) -> None:
+        responses = [{"generationtime_ms": 0.1}, GEOCODE_RESPONSE]
+        with mock.patch.object(weather, "_get_json", side_effect=responses) as get:
+            self.assertEqual(len(weather.search_places("Zürich")), 2)
+        self.assertNotIn("countryCode", get.call_args_list[1].args[1])
+
+    def test_postal_code_only_asks_for_place_name(self) -> None:
+        with mock.patch.object(weather, "_get_json") as get:
+            with self.assertRaises(weather.WeatherError) as ctx:
+                weather.search_places("12345")
+        self.assertIn("Ortsnamen", str(ctx.exception))
+        get.assert_not_called()
 
     def test_short_query_makes_no_request(self) -> None:
         with mock.patch.object(weather, "_get_json") as get:

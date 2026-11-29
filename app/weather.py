@@ -57,17 +57,32 @@ def _get_json(url: str, params: dict, timeout: float = 30) -> dict:
         raise WeatherError(f"Wetterdienst nicht erreichbar ({err}).") from err
 
 
-def search_places(query: str) -> list[Place]:
-    query = query.strip()
-    if len(query) < 2:
-        return []
-    data = _get_json(GEOCODE_URL, {"name": query, "count": 6, "language": "de", "format": "json"})
+def _search(query: str, country: str | None) -> list[Place]:
+    params = {"name": query, "count": 6, "language": "de", "format": "json"}
+    if country:
+        params["countryCode"] = country
     places = []
-    for item in data.get("results") or []:
+    for item in _get_json(GEOCODE_URL, params).get("results") or []:
         parts = [item.get("name"), item.get("admin1"), item.get("country")]
         label = ", ".join(str(part) for part in parts if part)
         places.append(Place(name=label, lat=round(float(item["latitude"]), 2), lon=round(float(item["longitude"]), 2)))
     return places
+
+
+def search_places(query: str) -> list[Place]:
+    """Sucht Orte nach Namen, zuerst in Deutschland, sonst weltweit.
+
+    Reine Postleitzahlen findet der Dienst nicht zuverlässig (eine Zahl wird sonst einem Ort im
+    Ausland zugeordnet), deshalb wird dann um den Ortsnamen gebeten.
+    """
+    query = query.strip()
+    if len(query) < 2:
+        return []
+    if query.replace(" ", "").isdigit():
+        raise WeatherError(
+            "Postleitzahlen findet die Ortssuche nicht zuverlässig. Bitte den Ortsnamen eingeben, z. B. „Freiburg“."
+        )
+    return _search(query, "DE") or _search(query, None)
 
 
 def _at(values: list | None, index: int) -> float | None:
