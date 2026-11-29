@@ -69,14 +69,14 @@ bei „Bei Netzbetrieb in den Energiesparmodus wechseln“ auf **„Nie“**.
 
 ## Programm aktualisieren
 
-Wenn es eine neue Version gibt:
+Das passiert automatisch: Bei jedem Start von `start.bat` holt das Programm die neueste
+Version von GitHub. Du musst nichts herunterladen. Wenn ich etwas ändere, reicht es, das
+schwarze Fenster zu schließen und `start.bat` neu zu starten (oder den PC neu zu starten, wenn
+der Autostart eingerichtet ist).
 
-1. Das schwarze Fenster des Dashboards schließen.
-2. Wie in Schritt 2 die ZIP-Datei von GitHub herunterladen und entpacken.
-3. Alle Dateien und Ordner daraus nach `C:\Smart-Home` kopieren und bei der Nachfrage
-   **„Dateien im Ziel ersetzen“** wählen. Deine Datei `.env` und die Messwerte (Ordner `data`)
-   bleiben dabei erhalten, weil sie nicht in der ZIP-Datei sind.
-4. `start.bat` doppelklicken.
+Das funktioniert nur, wenn das GitHub-Repository öffentlich ist. Steht im schwarzen Fenster
+„Update nicht möglich“, ist das Repository noch privat. Das Programm startet dann trotzdem
+mit der vorhandenen Version.
 
 ## Ältere Werte importieren
 

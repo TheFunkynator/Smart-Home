@@ -91,17 +91,18 @@ importiert werden. Die Datei enthält keinen Sensornamen. Überschneidet sie sic
 gespeicherten Hub-Werten und weicht die Luftfeuchte im Mittel um mehr als 4 Prozentpunkte ab,
 wird der Import abgelehnt, weil dann vermutlich der falsche Sensor gewählt wurde.
 
-## Aktualisieren (Windows)
+## Aktualisieren
 
-Das Repository ist privat, deshalb gibt es keinen automatischen Download. So geht es von Hand:
+Beim Start (`start.bat` bzw. `python run.py`) holt das Programm automatisch die neueste Version
+von GitHub und ersetzt die Programmdateien. Nie angefasst werden `.env`, der Ordner `data`
+(Messwerte), `.venv` und `.bat`-Dateien. Ist kein Internet erreichbar, startet die vorhandene
+Version. Neuere Programmteile aus `requirements.txt` werden dabei automatisch installiert.
 
-1. Das schwarze Fenster des Dashboards schließen.
-2. Im Browser (bei GitHub angemeldet) das Repository öffnen, den Branch wählen und
-   **Code → Download ZIP** klicken. Die ZIP-Datei entpacken.
-3. Alle Dateien und Ordner aus dem entpackten Ordner nach `C:\Smart-Home` kopieren und bei der
-   Nachfrage **„Dateien im Ziel ersetzen“** wählen. Die Datei `.env` und der Ordner `data` (die
-   Messwerte) sind nicht in der ZIP-Datei und bleiben deshalb unverändert.
-4. `start.bat` doppelklicken.
+Das Update läuft nur beim Start, ein laufendes Dashboard muss dafür einmal neu gestartet werden.
+
+Voraussetzung ist, dass das Repository öffentlich ist **oder** in `.env` ein `UPDATE_TOKEN` mit
+Leserecht steht. Andernfalls meldet das Programm beim Start, dass es nicht aktualisieren konnte.
+Mit `AUTO_UPDATE=0` in `.env` lässt sich das Update abschalten.
 
 ## Projektstruktur
 
