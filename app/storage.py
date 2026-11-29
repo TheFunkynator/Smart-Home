@@ -19,6 +19,12 @@ CREATE TABLE IF NOT EXISTS readings (
     PRIMARY KEY (device_id, ts)
 );
 CREATE INDEX IF NOT EXISTS readings_ts ON readings (ts);
+
+-- Mitgelieferte Messwerte (Ordner seed/), die schon übernommen wurden
+CREATE TABLE IF NOT EXISTS seed_log (
+    name   TEXT PRIMARY KEY,
+    sha256 TEXT NOT NULL
+);
 """
 
 
@@ -144,6 +150,26 @@ def import_history(
         overlap=len(diffs),
         mean_diff=mean_diff,
     )
+
+
+def device_id_by_nickname(db_path: str, nickname: str) -> str | None:
+    with closing(_connect(db_path)) as conn:
+        row = conn.execute(
+            "SELECT device_id FROM readings WHERE nickname = ? ORDER BY ts DESC LIMIT 1",
+            (nickname,),
+        ).fetchone()
+    return row["device_id"] if row else None
+
+
+def seed_done(db_path: str, name: str, sha256: str) -> bool:
+    with closing(_connect(db_path)) as conn:
+        row = conn.execute("SELECT sha256 FROM seed_log WHERE name = ?", (name,)).fetchone()
+    return row is not None and row["sha256"] == sha256
+
+
+def mark_seed_done(db_path: str, name: str, sha256: str) -> None:
+    with closing(_connect(db_path)) as conn, conn:
+        conn.execute("INSERT OR REPLACE INTO seed_log (name, sha256) VALUES (?, ?)", (name, sha256))
 
 
 def earliest_ts(db_path: str) -> int | None:

@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import importer, storage
+from app import importer, seed, storage
 from app.config import Settings, load_settings
 from app.sensors import HubPoller
 
@@ -33,6 +33,7 @@ async def _poll_forever(poller: HubPoller, settings: Settings) -> None:
             ts = int(time.time())
             storage.insert_readings(settings.db_path, ts, result.readings)
             storage.insert_history(settings.db_path, result.history)
+            seed.apply_seeds(settings.db_path, settings.timezone)
             log.info(
                 "%d aktuelle Werte, %d Verlaufswerte gespeichert",
                 len(result.readings),

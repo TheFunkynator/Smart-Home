@@ -91,6 +91,15 @@ importiert werden. Die Datei enthält keinen Sensornamen. Überschneidet sie sic
 gespeicherten Hub-Werten und weicht die Luftfeuchte im Mittel um mehr als 4 Prozentpunkte ab,
 wird der Import abgelehnt, weil dann vermutlich der falsche Sensor gewählt wurde.
 
+## Mitgelieferte Messwerte
+
+Tapo-Exportdateien können auch fest im Projekt liegen, dann entfällt der Import von Hand: Im Ordner
+`seed/` liegen die CSV-Dateien und eine Datei `sensors.json`, die jede Datei dem Namen eines Sensors
+zuordnet, z. B. `{"feuchte-ecke-unten.csv": "feuchte Ecke unten"}`. Das Programm übernimmt jede
+Datei beim ersten Abruf des Sensors einmalig (Prüfsumme). Vorhandene Werte werden nicht überschrieben,
+und bei Verdacht auf einen falschen Sensor wird die Datei übersprungen. Der Sensor wird über den Namen
+aus der Tapo-App gefunden. Wird er dort umbenannt, muss `sensors.json` angepasst werden.
+
 ## Aktualisieren
 
 Beim Start (`start.bat` bzw. `python run.py`) holt das Programm automatisch die neueste Version
@@ -112,6 +121,8 @@ app/
   sensors.py     Abfrage der T310/T315 über den H100 Hub
   storage.py     SQLite-Speicher (Schreiben, Abfragen, Import)
   importer.py    Einlesen der CSV-Exporte aus der Tapo-App
+  seed.py        Einmalige Übernahme der mitgelieferten Messwerte (Ordner seed/)
+  updater.py     Selbst-Aktualisierung beim Start
   main.py        FastAPI-App, Hintergrund-Abfrage, API-Routen
   static/        Dashboard (eine HTML-Datei, Chart.js von cdnjs)
 tests/           Tests für Speicher und Import
