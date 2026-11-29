@@ -82,5 +82,24 @@ class SeedTest(unittest.TestCase):
         self.assertEqual(seed.apply_seeds(self.db, "Europe/Berlin", self.seed_dir), 0)
 
 
+
+class ShippedSeedFilesTest(unittest.TestCase):
+    """Die tatsächlich mitgelieferten Dateien müssen gültig sein."""
+
+    def test_all_shipped_files_exist_and_parse(self) -> None:
+        from app import importer
+
+        manifest = seed.SEED_DIR / "sensors.json"
+        if not manifest.is_file():
+            self.skipTest("keine mitgelieferten Messwerte")
+        mapping = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertTrue(mapping)
+        for filename, nickname in mapping.items():
+            self.assertTrue(nickname.strip())
+            text = (seed.SEED_DIR / filename).read_text(encoding="utf-8-sig")
+            rows = importer.parse_export(text, "Europe/Berlin")
+            self.assertGreater(len(rows), 100, filename)
+
+
 if __name__ == "__main__":
     unittest.main()
