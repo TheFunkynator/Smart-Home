@@ -88,6 +88,7 @@
     .panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
     .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
     .panel-head h2 { margin: 0; }
+    .controls { display: flex; gap: 8px 12px; flex-wrap: wrap; }
     .range { display: flex; gap: 4px; flex-wrap: wrap; }
     .range button {
       font: inherit; font-size: 0.875rem; color: var(--text); background: transparent;
@@ -155,12 +156,18 @@
 
   <section class="panel">
     <div class="panel-head">
-      <h2>Luftfeuchtigkeit im Verlauf</h2>
-      <div class="range" id="range" role="group" aria-label="Zeitraum">
-        <button type="button" data-hours="24" aria-pressed="true">24 Std.</button>
-        <button type="button" data-hours="168" aria-pressed="false">7 Tage</button>
-        <button type="button" data-hours="720" aria-pressed="false">30 Tage</button>
-        <button type="button" data-hours="0" aria-pressed="false">Alles</button>
+      <h2 id="chart-title">Luftfeuchtigkeit im Verlauf</h2>
+      <div class="controls">
+        <div class="range" id="metric" role="group" aria-label="Messgröße">
+          <button type="button" data-metric="humidity" aria-pressed="true">Feuchte</button>
+          <button type="button" data-metric="temperature" aria-pressed="false">Temperatur</button>
+        </div>
+        <div class="range" id="range" role="group" aria-label="Zeitraum">
+          <button type="button" data-hours="24" aria-pressed="true">24 Std.</button>
+          <button type="button" data-hours="168" aria-pressed="false">7 Tage</button>
+          <button type="button" data-hours="720" aria-pressed="false">30 Tage</button>
+          <button type="button" data-hours="0" aria-pressed="false">Alles</button>
+        </div>
       </div>
     </div>
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
@@ -203,6 +210,9 @@
 
   const MAX_HOURS = 24 * 365 * 20;  // "Alles"
   let rangeHours = 24;               // 0 = Alles
+  let metric = "humidity";           // oder "temperature"
+  let lastHistory = null;
+  try { if (localStorage.getItem("metric") === "temperature") metric = "temperature"; } catch (e) { /* ohne Speicher */ }
   let chart = null;
 
   function band(h) {
@@ -260,13 +270,15 @@
     for (const p of points) {
       const x = p.ts * 1000;
       if (prev !== null && x - prev > gapMs) out.push({ x: prev + 1, y: null });
-      out.push({ x, y: p.humidity });
+      out.push({ x, y: p[metric] });
       prev = x;
     }
     return out;
   }
 
   function renderChart(history) {
+    document.getElementById("chart-title").textContent =
+      metric === "humidity" ? "Luftfeuchtigkeit im Verlauf" : "Temperatur im Verlauf";
     const gapMs = (history.bucket_s || 900) * 2.5 * 1000;
     const ids = Object.keys(history.sensors);
     chartEmptyEl.hidden = ids.length > 0;
@@ -319,19 +331,18 @@
             },
             grid: { color: CHART_GRID },
           },
-          y: {
-            min: 0,
-            max: 100,
-            ticks: { color: CHART_TEXT, callback: (v) => `${v} %` },
-            grid: { color: CHART_GRID },
-          },
+          y: metric === "humidity"
+            ? { min: 0, max: 100, ticks: { color: CHART_TEXT, callback: (v) => `${v} %` }, grid: { color: CHART_GRID } }
+            : { grace: "8%", ticks: { color: CHART_TEXT, callback: (v) => `${v} °C` }, grid: { color: CHART_GRID } },
         },
         plugins: {
           legend: { labels: { color: CHART_TEXT, boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } },
           tooltip: {
             callbacks: {
               title: (items) => new Date(items[0].parsed.x).toLocaleString("de-DE"),
-              label: (item) => `${item.dataset.label}: ${item.parsed.y} %`,
+              label: (item) => metric === "humidity"
+                ? `${item.dataset.label}: ${item.parsed.y} %`
+                : `${item.dataset.label}: ${item.parsed.y.toFixed(1).replace(".", ",")} °C`,
             },
           },
         },
@@ -382,6 +393,7 @@
     }
     renderCards(sensors.sensors);
     fillSensorSelect(sensors.sensors);
+    lastHistory = history;
     if (typeof Chart === "undefined") {
       chartEmptyEl.hidden = false;
       chartEmptyEl.textContent = "Diagramm nicht verfügbar (Chart.js konnte nicht geladen werden).";
@@ -391,6 +403,22 @@
     statusEl.classList.remove("error");
     statusEl.textContent = `Aktualisiert ${new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
   }
+
+  // --- Messgröße wählen (Feuchte / Temperatur) ---
+  function markMetric() {
+    for (const b of document.querySelectorAll("#metric button")) {
+      b.setAttribute("aria-pressed", String(b.dataset.metric === metric));
+    }
+  }
+  markMetric();
+  document.getElementById("metric").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-metric]");
+    if (!btn) return;
+    metric = btn.dataset.metric;
+    try { localStorage.setItem("metric", metric); } catch (e) { /* ohne Speicher */ }
+    markMetric();
+    if (lastHistory && typeof Chart !== "undefined") renderChart(lastHistory);
+  });
 
   // --- Zeitraum wählen ---
   document.getElementById("range").addEventListener("click", (event) => {
