@@ -1,14 +1,24 @@
-"""Startet das Dashboard. Liest die Einstellungen aus der Datei .env.
+"""Startet das Dashboard und hält es aktuell. Liest die Einstellungen aus der Datei .env.
 
 Aufruf (aus dem Projektordner):  python run.py
+
+Dieses Programm ist nur ein Aufpasser: Es holt beim Start die neueste Version von GitHub,
+startet das eigentliche Dashboard und startet es neu, wenn
+  * das Dashboard nach einem Update um einen Neustart bittet (Exit-Code 75), oder
+  * es abstürzt (nach einer Minute Pause, mit erneuter Update-Suche).
+Beenden mit Strg+C oder indem man das Fenster schließt.
 """
 
+import hashlib
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent
+RESTART_EXIT_CODE = 75  # muss zu app/main.py passen
+CRASH_RETRY_S = 60
 
 
 def load_env(path: Path) -> bool:
@@ -23,8 +33,13 @@ def load_env(path: Path) -> bool:
     return True
 
 
+def requirements_hash() -> str:
+    path = PROJECT_DIR / "requirements.txt"
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+
 def auto_update() -> None:
-    """Holt beim Start die neueste Version von GitHub. Ein Fehler (z. B. kein Internet)
+    """Holt die neueste Version von GitHub. Ein Fehler (z. B. kein Internet)
     verhindert den Start nicht, es läuft dann die vorhandene Version."""
     if os.environ.get("AUTO_UPDATE", "1").strip() == "0":
         return
@@ -48,16 +63,24 @@ def auto_update() -> None:
         print("Es wird die vorhandene Version gestartet.")
         return
 
-    if not changed:
+    if changed:
+        print(f"Aktualisiert: {len(changed)} Datei(en).")
+    else:
         print("Das Programm ist auf dem neuesten Stand.")
-        return
-    print(f"Aktualisiert: {len(changed)} Datei(en).")
-    if "requirements.txt" in changed:
-        print("Installiere neue Programmteile …")
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", "-q", "-r", "requirements.txt"],
-            check=False,
-        )
+
+
+def install_requirements_if_changed(installed_hash: str) -> str:
+    """Installiert neue Programmteile, wenn sich requirements.txt geändert hat.
+    Gibt den Hash der installierten Version zurück."""
+    current = requirements_hash()
+    if current == installed_hash:
+        return installed_hash
+    print("Installiere neue Programmteile …")
+    result = subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-q", "-r", "requirements.txt"],
+        check=False,
+    )
+    return current if result.returncode == 0 else installed_hash
 
 
 def main() -> int:
@@ -68,12 +91,27 @@ def main() -> int:
         input("Mit Enter beenden …")
         return 1
 
-    auto_update()
+    os.environ["SMART_HOME_SUPERVISED"] = "1"  # das Dashboard darf sich dann neu starten lassen
+    installed_hash = requirements_hash()  # start.bat hat diese Version installiert
+    command = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
-    import uvicorn
+    try:
+        while True:
+            auto_update()
+            installed_hash = install_requirements_if_changed(installed_hash)
 
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000)
-    return 0
+            code = subprocess.call(command)
+            if code == 0:
+                return 0
+            if code == RESTART_EXIT_CODE:
+                print("Neue Version geladen, das Dashboard startet neu …")
+                continue
+            print(f"Das Dashboard wurde unerwartet beendet (Code {code}).")
+            print(f"Neuer Versuch in {CRASH_RETRY_S} Sekunden, vorher wird nach einem Update gesucht.")
+            time.sleep(CRASH_RETRY_S)
+    except KeyboardInterrupt:
+        print("Beendet.")
+        return 0
 
 
 if __name__ == "__main__":

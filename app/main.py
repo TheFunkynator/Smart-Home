@@ -5,7 +5,9 @@ Start (aus dem Projektverzeichnis):
 """
 
 import asyncio
+import hashlib
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,15 +17,18 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import importer, seed, storage
+from app import importer, seed, storage, updater
 from app.config import Settings, load_settings
 from app.sensors import HubPoller
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("smart-home")
 
+PROJECT_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
+RESTART_EXIT_CODE = 75  # run.py startet das Programm bei diesem Code neu
+STARTED_AT = str(time.time())
 
 
 async def _poll_forever(poller: HubPoller, settings: Settings) -> None:
@@ -46,17 +51,46 @@ async def _poll_forever(poller: HubPoller, settings: Settings) -> None:
         await asyncio.sleep(settings.poll_interval_s)
 
 
+async def _update_forever(settings: Settings) -> None:
+    """Prüft regelmäßig auf eine neue Version. Bei neuem Programmcode beendet sich das
+    Programm mit einem besonderen Code, worauf run.py es neu startet."""
+    while True:
+        await asyncio.sleep(settings.update_interval_s)
+        try:
+            changed = await run_in_threadpool(
+                updater.update, PROJECT_DIR, settings.update_url, settings.update_token
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:
+            log.warning("Update-Prüfung fehlgeschlagen: %s", err)
+            continue
+        if not changed:
+            continue
+        log.info("Neue Version geladen (%d Datei(en))", len(changed))
+        if not updater.needs_restart(changed):
+            continue  # Webseite/Messwerte wirken ohne Neustart
+        if os.environ.get("SMART_HOME_SUPERVISED") == "1":
+            log.info("Starte neu, um die neue Version zu verwenden …")
+            await asyncio.sleep(1)
+            os._exit(RESTART_EXIT_CODE)
+        log.warning("Neustart nötig, das Programm wurde aber nicht mit run.py gestartet.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = load_settings()
     storage.init_db(settings.db_path)
     poller = HubPoller(settings.tapo_username, settings.tapo_password, settings.hub_ip)
-    task = asyncio.create_task(_poll_forever(poller, settings))
+    tasks = [asyncio.create_task(_poll_forever(poller, settings))]
+    if settings.auto_update:
+        tasks.append(asyncio.create_task(_update_forever(settings)))
     app.state.settings = settings
     try:
         yield
     finally:
-        task.cancel()
+        for task in tasks:
+            task.cancel()
 
 
 app = FastAPI(title="Smart Home – Sensoren", lifespan=lifespan)
@@ -66,6 +100,15 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/version")
+def version() -> dict:
+    """Kennung der laufenden Version. Ändert sie sich, lädt sich die Webseite neu."""
+    digest = hashlib.sha1(STARTED_AT.encode())
+    for name in ("index.html", "manifest.webmanifest"):
+        digest.update((STATIC_DIR / name).read_bytes())
+    return {"version": digest.hexdigest()[:12]}
 
 
 @app.get("/api/sensors")

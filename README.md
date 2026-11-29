@@ -100,18 +100,25 @@ Datei beim ersten Abruf des Sensors einmalig (Prüfsumme). Vorhandene Werte werd
 und bei Verdacht auf einen falschen Sensor wird die Datei übersprungen. Der Sensor wird über den Namen
 aus der Tapo-App gefunden. Wird er dort umbenannt, muss `sensors.json` angepasst werden.
 
-## Aktualisieren
+## Aktualisieren (automatisch)
 
-Beim Start (`start.bat` bzw. `python run.py`) holt das Programm automatisch die neueste Version
-von GitHub und ersetzt die Programmdateien. Nie angefasst werden `.env`, der Ordner `data`
-(Messwerte), `.venv` und `.bat`-Dateien. Ist kein Internet erreichbar, startet die vorhandene
-Version. Neuere Programmteile aus `requirements.txt` werden dabei automatisch installiert.
+`start.bat` bzw. `python run.py` ist ein Aufpasser: Er holt die neueste Version von GitHub, startet
+das Dashboard und hält es aktuell.
 
-Das Update läuft nur beim Start, ein laufendes Dashboard muss dafür einmal neu gestartet werden.
+- Beim Start und danach alle 15 Minuten (`UPDATE_INTERVAL_S`) wird nach einer neuen Version gesucht.
+- Gibt es neuen Programmcode, startet sich das Dashboard selbst neu, ohne dass man etwas tun muss.
+  Änderungen an der Webseite, an mitgelieferten Messwerten und an der Doku wirken ohne Neustart.
+- Eine geöffnete Webseite erkennt die neue Version und lädt sich innerhalb von etwa 15 Sekunden
+  von selbst neu.
+- Neue Programmteile aus `requirements.txt` werden automatisch installiert.
+- Stürzt das Dashboard ab, wartet der Aufpasser eine Minute, sucht nach einem Update und startet neu.
+- Ohne Internet läuft die vorhandene Version weiter.
+
+Nie angefasst werden `.env`, der Ordner `data` (Messwerte), `.venv` und `.bat`-Dateien. Ändert sich
+`start.bat` oder `run.py` selbst, wird die neue Fassung erst nach einem Neustart von `start.bat` wirksam.
 
 Voraussetzung ist, dass das Repository öffentlich ist **oder** in `.env` ein `UPDATE_TOKEN` mit
-Leserecht steht. Andernfalls meldet das Programm beim Start, dass es nicht aktualisieren konnte.
-Mit `AUTO_UPDATE=0` in `.env` lässt sich das Update abschalten.
+Leserecht steht. Mit `AUTO_UPDATE=0` in `.env` lässt sich das Update abschalten.
 
 ## Projektstruktur
 

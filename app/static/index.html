@@ -308,7 +308,25 @@
     return res.json();
   }
 
+  // Kennung der Programmversion: ändert sie sich (Update), lädt sich die Seite neu.
+  let knownVersion = null;
+
+  async function checkVersion() {
+    try {
+      const { version } = await getJson("/api/version");
+      if (knownVersion !== null && version !== knownVersion) {
+        location.reload();
+        return true;
+      }
+      knownVersion = version;
+    } catch (err) {
+      // Server startet gerade neu: beim nächsten Durchlauf erneut versuchen
+    }
+    return false;
+  }
+
   async function refresh() {
+    if (await checkVersion()) return;
     let sensors, history;
     try {
       [sensors, history] = await Promise.all([
@@ -393,6 +411,7 @@
 
   refresh();
   setInterval(refresh, REFRESH_MS);
+  setInterval(checkVersion, 15_000);  // Update erkennen und Seite zügig neu laden
 })();
 </script>
 </body>

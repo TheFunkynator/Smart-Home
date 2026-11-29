@@ -69,10 +69,13 @@ bei „Bei Netzbetrieb in den Energiesparmodus wechseln“ auf **„Nie“**.
 
 ## Programm aktualisieren
 
-Das passiert automatisch: Bei jedem Start von `start.bat` holt das Programm die neueste
-Version von GitHub. Du musst nichts herunterladen. Wenn ich etwas ändere, reicht es, das
-schwarze Fenster zu schließen und `start.bat` neu zu starten (oder den PC neu zu starten, wenn
-der Autostart eingerichtet ist).
+Das passiert von selbst, du musst nichts tun. Das Programm sucht beim Start und danach alle
+15 Minuten nach einer neuen Version auf GitHub. Gibt es eine, startet es sich selbst neu, und eine
+geöffnete Webseite lädt sich innerhalb von etwa 15 Sekunden von selbst neu.
+
+Wichtig: Das schwarze Fenster darf nicht geschlossen werden, es enthält den Aufpasser. Nur wenn der
+PC neu startet oder du das Fenster schließt, musst du `start.bat` wieder starten (mit dem Autostart
+aus Schritt 6 passiert auch das von selbst).
 
 Das funktioniert nur, wenn das GitHub-Repository öffentlich ist. Steht im schwarzen Fenster
 „Update nicht möglich“, ist das Repository noch privat. Das Programm startet dann trotzdem

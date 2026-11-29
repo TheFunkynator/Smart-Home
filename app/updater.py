@@ -63,6 +63,15 @@ def apply_zip(data: bytes, target: Path) -> list[str]:
     return changed
 
 
+def needs_restart(changed: list[str]) -> bool:
+    """Brauchen die geänderten Dateien einen Neustart? Python-Code und Abhängigkeiten ja,
+    Webseite, Messwerte (seed/) und Dokumentation werden ohne Neustart wirksam."""
+    return any(
+        (path.endswith(".py") and not path.startswith("tests/")) or path == "requirements.txt"
+        for path in changed
+    )
+
+
 def update(
     target: Path,
     url: str = DEFAULT_URL,

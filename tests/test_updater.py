@@ -80,5 +80,32 @@ class ApplyZipTest(unittest.TestCase):
         download.assert_called_once_with("http://test", "t", 20)
 
 
+class NeedsRestartTest(unittest.TestCase):
+    def test_code_and_requirements_need_restart(self) -> None:
+        self.assertTrue(updater.needs_restart(["app/storage.py"]))
+        self.assertTrue(updater.needs_restart(["README.md", "run.py"]))
+        self.assertTrue(updater.needs_restart(["requirements.txt"]))
+
+    def test_web_page_data_and_docs_do_not(self) -> None:
+        self.assertFalse(updater.needs_restart(["app/static/index.html", "seed/x.csv", "README.md"]))
+        self.assertFalse(updater.needs_restart(["tests/test_storage.py"]))
+        self.assertFalse(updater.needs_restart([]))
+
+
+class VersionEndpointTest(unittest.TestCase):
+    def test_version_changes_with_page_content(self) -> None:
+        from app import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            static = Path(tmp)
+            (static / "index.html").write_text("eins")
+            (static / "manifest.webmanifest").write_text("{}")
+            with mock.patch.object(main, "STATIC_DIR", static):
+                first = main.version()["version"]
+                self.assertEqual(first, main.version()["version"])
+                (static / "index.html").write_text("zwei")
+                self.assertNotEqual(first, main.version()["version"])
+
+
 if __name__ == "__main__":
     unittest.main()
