@@ -105,7 +105,7 @@ aus der Tapo-App gefunden. Wird er dort umbenannt, muss `sensors.json` angepasst
 `start.bat` bzw. `python run.py` ist ein Aufpasser: Er holt die neueste Version von GitHub, startet
 das Dashboard und hält es aktuell.
 
-- Beim Start und danach alle 15 Minuten (`UPDATE_INTERVAL_S`) wird nach einer neuen Version gesucht.
+- Beim Start und danach jede Minute (`UPDATE_INTERVAL_S`, in Sekunden) wird nach einer neuen Version gesucht.
 - Gibt es neuen Programmcode, startet sich das Dashboard selbst neu, ohne dass man etwas tun muss.
   Änderungen an der Webseite, an mitgelieferten Messwerten und an der Doku wirken ohne Neustart.
 - Eine geöffnete Webseite erkennt die neue Version und lädt sich innerhalb von etwa 15 Sekunden

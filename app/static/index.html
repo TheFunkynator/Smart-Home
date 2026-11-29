@@ -112,10 +112,31 @@
     .chart-wrap { position: relative; height: 320px; }
     .empty { color: var(--muted); padding: 24px 0; text-align: center; }
     .error { color: var(--temp); }
-    @media (max-width: 480px) {
-      main { padding: 12px; }
-      .humidity { font-size: 2.6rem; }
-      .chart-wrap { height: 260px; }
+    details.panel > summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; }
+    details.panel[open] > summary { margin-bottom: 8px; }
+
+    /* Handy: kompakt, zwei Karten pro Zeile */
+    @media (max-width: 640px) {
+      main { padding: 10px; }
+      header { margin-bottom: 10px; }
+      h1 { font-size: 1.25rem; }
+      .meta { font-size: 0.75rem; }
+      .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .card { padding: 12px; border-radius: 12px; }
+      .card-head { flex-direction: column; align-items: flex-start; gap: 6px; }
+      .name { font-size: 0.9rem; line-height: 1.25; overflow-wrap: anywhere; }
+      .badge { font-size: 0.6875rem; padding: 1px 7px; }
+      .humidity { font-size: 2.25rem; margin: 8px 0 0; }
+      .humidity small { font-size: 1rem; }
+      .label { display: none; }
+      .temp { margin-top: 4px; font-size: 0.9375rem; }
+      .updated { margin-top: 4px; font-size: 0.75rem; }
+      .panel { margin-top: 10px; padding: 12px; border-radius: 12px; }
+      .panel-head h2 { font-size: 1rem; }
+      .range button { padding: 3px 10px; font-size: 0.8125rem; }
+      .chart-wrap { height: 240px; }
+      .import-form select, .import-form input[type="file"], .import-form button { width: 100%; }
+      .import-form label { width: 100%; }
     }
   </style>
 </head>
@@ -142,8 +163,8 @@
     <div class="empty" id="chart-empty" hidden>Noch keine Verlaufsdaten vorhanden.</div>
   </section>
 
-  <section class="panel">
-    <h2>Ältere Werte aus der Tapo-App importieren</h2>
+  <details class="panel">
+    <summary>Ältere Werte aus der Tapo-App importieren</summary>
     <p class="hint">
       In der Tapo-App: Sensor öffnen → Verlauf → „Alle anzeigen“ → Download-Symbol → Intervall
       15 Minuten → Export. Die Datei kommt per E-Mail. Wähle hier den passenden Sensor und die Datei aus.
@@ -159,7 +180,7 @@
       <button type="submit" id="import-btn">Importieren</button>
     </form>
     <p id="import-result" role="status"></p>
-  </section>
+  </details>
 </main>
 
 <script>
@@ -285,7 +306,7 @@
           },
         },
         plugins: {
-          legend: { labels: { color: css("--text") } },
+          legend: { labels: { color: css("--text"), boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } },
           tooltip: {
             callbacks: {
               title: (items) => new Date(items[0].parsed.x).toLocaleString("de-DE"),

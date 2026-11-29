@@ -47,10 +47,11 @@ def auto_update() -> None:
     try:
         from app import updater
 
+        token = os.environ.get("UPDATE_TOKEN", "").strip() or None
         changed = updater.update(
             PROJECT_DIR,
-            url=os.environ.get("UPDATE_URL", "").strip() or updater.DEFAULT_URL,
-            token=os.environ.get("UPDATE_TOKEN", "").strip() or None,
+            url=os.environ.get("UPDATE_URL", "").strip() or updater.default_url(token),
+            token=token,
         )
     except Exception as err:  # bewusst breit: der Start darf nie am Update scheitern
         if getattr(err, "code", None) in (401, 403, 404):

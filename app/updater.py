@@ -6,20 +6,32 @@ Nie angefasst werden: .env, der Ordner data (Messwerte), .venv und alle .bat-Dat
 
 import io
 import os
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
-DEFAULT_URL = (
-    "https://api.github.com/repos/TheFunkynator/Smart-Home/zipball/"
-    "claude/tapo-sensors-dashboard-09mvk8"
-)
+BRANCH = "claude/tapo-sensors-dashboard-09mvk8"
+# Normale Download-Adresse: für öffentliche Repositories ohne Anmeldung und ohne
+# das Abfrage-Limit der GitHub-Schnittstelle (wichtig bei häufigen Prüfungen).
+ARCHIVE_URL = f"https://github.com/TheFunkynator/Smart-Home/archive/refs/heads/{BRANCH}.zip"
+# Schnittstelle: nötig für private Repositories (mit UPDATE_TOKEN).
+API_URL = f"https://api.github.com/repos/TheFunkynator/Smart-Home/zipball/{BRANCH}"
+DEFAULT_URL = ARCHIVE_URL
+
+
+def default_url(token: str | None) -> str:
+    return API_URL if token else ARCHIVE_URL
+
+
 PROTECTED_TOP_LEVEL = {".env", "data", ".venv", ".git"}
 PROTECTED_SUFFIXES = {".bat", ".cmd"}
 
 
 def _download(url: str, token: str | None, timeout: float) -> bytes:
-    headers = {"User-Agent": "smart-home-updater", "Accept": "application/vnd.github+json"}
+    headers = {"User-Agent": "smart-home-updater"}
+    if urllib.parse.urlparse(url).hostname == "api.github.com":
+        headers["Accept"] = "application/vnd.github+json"
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)

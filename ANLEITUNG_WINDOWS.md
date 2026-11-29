@@ -69,8 +69,8 @@ bei „Bei Netzbetrieb in den Energiesparmodus wechseln“ auf **„Nie“**.
 
 ## Programm aktualisieren
 
-Das passiert von selbst, du musst nichts tun. Das Programm sucht beim Start und danach alle
-15 Minuten nach einer neuen Version auf GitHub. Gibt es eine, startet es sich selbst neu, und eine
+Das passiert von selbst, du musst nichts tun. Das Programm sucht beim Start und danach jede
+Minute nach einer neuen Version auf GitHub. Gibt es eine, startet es sich selbst neu, und eine
 geöffnete Webseite lädt sich innerhalb von etwa 15 Sekunden von selbst neu.
 
 Wichtig: Das schwarze Fenster darf nicht geschlossen werden, es enthält den Aufpasser. Nur wenn der

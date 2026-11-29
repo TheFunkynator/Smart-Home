@@ -3,7 +3,7 @@
 import os
 from dataclasses import dataclass
 
-from app.updater import DEFAULT_URL
+from app.updater import default_url
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,7 @@ def _required(name: str) -> str:
 
 
 def load_settings() -> Settings:
+    update_token = os.environ.get("UPDATE_TOKEN", "").strip() or None
     return Settings(
         tapo_username=_required("TAPO_USERNAME"),
         tapo_password=_required("TAPO_PASSWORD"),
@@ -36,7 +37,7 @@ def load_settings() -> Settings:
         db_path=os.environ.get("DB_PATH", "data/readings.db"),
         timezone=os.environ.get("TIMEZONE", "Europe/Berlin").strip() or "Europe/Berlin",
         auto_update=os.environ.get("AUTO_UPDATE", "1").strip() != "0",
-        update_url=os.environ.get("UPDATE_URL", "").strip() or DEFAULT_URL,
-        update_token=os.environ.get("UPDATE_TOKEN", "").strip() or None,
-        update_interval_s=max(10, int(os.environ.get("UPDATE_INTERVAL_S", "900"))),
+        update_url=os.environ.get("UPDATE_URL", "").strip() or default_url(update_token),
+        update_token=update_token,
+        update_interval_s=max(10, int(os.environ.get("UPDATE_INTERVAL_S", "60"))),
     )
