@@ -186,6 +186,7 @@ def build_report(
         "bins": [],
         "events": [],
         "notes": [],
+        "summary": None,
     }
     if not weather:
         report["notes"].append("Es liegen noch keine Wetterdaten vor.")
@@ -197,6 +198,7 @@ def build_report(
     else:
         report["correlations"] = _correlations(joint, bool(reference_ids))
         report["bins"] = _bins(joint)
+        report["summary"] = _summary(report["correlations"], report["bins"])
 
     report["events"], report["event_summary"] = _events(tgt, ref, wx, daily, day_of)
     if not reference_ids:
@@ -247,6 +249,63 @@ def _correlations(joint: list[dict], has_reference: bool) -> list[dict]:
         text = "Kein erkennbarer Zusammenhang." if strength == "kein erkennbarer" else f"{strength.capitalize()} Zusammenhang: {up if r > 0 else down}"
         result.append({"id": key, "label": title, "r": round(r, 2), "n": len(pairs), "strength": strength, "text": text})
     return result
+
+
+def _de(value: float | None, digits: int = 0) -> str:
+    return "–" if value is None else f"{value:.{digits}f}".replace(".", ",")
+
+
+STRONG = 0.4  # ab dieser Rangkorrelation gilt ein Zusammenhang als deutlich
+
+
+def _summary(correlations: list[dict], bins: list[dict]) -> dict | None:
+    """Kurzfazit: Hängt die Feuchte der Ecke mit Kälte, mit Regen, mit beidem oder mit keinem von beiden zusammen?"""
+    r = {c["id"]: c["r"] for c in correlations}
+    if "out_t" not in r:
+        return None
+    cold = r["out_t"] <= -STRONG
+    rain = max(r.get("rain_3d", 0), r.get("dah_rain_3d", 0)) >= STRONG
+    cold_confirmed = r.get("dt_out_t", 0) >= STRONG  # Ecke ist bei Kälte relativ kälter als die Referenz
+    extra_water = r.get("dah_out_t", 0) <= -STRONG  # bei Kälte kommt mehr Wasser hinzu
+
+    if cold and not rain:
+        verdict = "Die Ecke ist an kalten Tagen deutlich feuchter. Das passt zu Auskühlung (eine Wärmebrücke ist möglich)."
+        if cold_confirmed:
+            verdict += " Der Vergleich mit den Referenz-Räumen bestätigt das: Bei Kälte ist die Ecke relativ kälter."
+        if extra_water:
+            verdict += " Zusätzlich kommt bei Kälte mehr Wasser in die Ecke."
+        kind = "cold"
+    elif rain and not cold:
+        verdict = "Die Ecke ist nach Regen deutlich feuchter. Das passt eher zu Feuchtigkeit von außen als zu Auskühlung."
+        kind = "rain"
+    elif rain and cold:
+        verdict = "Sowohl Kälte als auch Regen hängen mit der Feuchte der Ecke zusammen. Beides kann eine Rolle spielen."
+        kind = "both"
+    else:
+        verdict = "Weder mit der Außentemperatur noch mit Regen ist ein klarer Zusammenhang erkennbar."
+        kind = "none"
+
+    by = {b["label"]: b for b in bins}
+    facts = []
+    cold_bin = by.get("Kalte Tage") or by.get("Kühle Tage")
+    mild_bin = by.get("Milde Tage")
+    if cold_bin and mild_bin:
+        facts.append(
+            f"{cold_bin['label']} ({cold_bin['rule'].lower().replace('außen', 'draußen')}): Ecke {_de(cold_bin['rh_mean'])} %"
+            + (f", Referenz {_de(cold_bin['ref_rh'])} %" if cold_bin["ref_rh"] is not None else "")
+            + f". Milde Tage: Ecke {_de(mild_bin['rh_mean'])} %"
+            + (f", Referenz {_de(mild_bin['ref_rh'])} %." if mild_bin["ref_rh"] is not None else ".")
+        )
+        if cold_bin["d_t"] is not None and mild_bin["d_t"] is not None:
+            facts.append(
+                f"Die Ecke ist bei Kälte im Schnitt {_de(abs(cold_bin['d_t']), 1)} °C "
+                f"{'kälter' if cold_bin['d_t'] < 0 else 'wärmer'} als die Referenz "
+                f"(an milden Tagen {_de(abs(mild_bin['d_t']), 1)} °C {'kälter' if mild_bin['d_t'] < 0 else 'wärmer'})."
+            )
+    wet, dry = by.get("Nasse Tage"), by.get("Trockene Tage")
+    if wet and dry:
+        facts.append(f"Nach viel Regen: Ecke {_de(wet['rh_mean'])} %, an trockenen Tagen {_de(dry['rh_mean'])} %.")
+    return {"kind": kind, "verdict": verdict, "facts": facts}
 
 
 def _bins(joint: list[dict]) -> list[dict]:

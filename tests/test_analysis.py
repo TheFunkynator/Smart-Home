@@ -169,6 +169,36 @@ class ReportTest(unittest.TestCase):
         self.assertLess(by_date[day(40)]["excess"], 3)  # Anstieg war überall gleich
         self.assertEqual(max(report["events"], key=lambda e: e["excess"])["date"], day(30))
 
+    def test_summary_for_thermal_bridge(self) -> None:
+        readings, weather = make_scenario("thermal_bridge")
+        s = analysis.build_report(readings, weather, "c", "UTC")["summary"]
+        self.assertEqual(s["kind"], "cold")
+        self.assertIn("Wärmebrücke", s["verdict"])
+        self.assertIn("relativ kälter", s["verdict"])
+        self.assertNotIn("mehr Wasser", s["verdict"])
+        self.assertTrue(any("kälter als die Referenz" in f for f in s["facts"]))
+
+    def test_summary_for_moisture_from_outside(self) -> None:
+        readings, weather = make_scenario("intrusion")
+        s = analysis.build_report(readings, weather, "c", "UTC")["summary"]
+        self.assertEqual(s["kind"], "rain")
+        self.assertIn("Feuchtigkeit von außen", s["verdict"])
+
+    def test_summary_without_relation(self) -> None:
+        readings, weather = make_data()
+        s = analysis.build_report(readings, weather, "c", "UTC")["summary"]
+        self.assertEqual(s["kind"], "none")
+        self.assertTrue(s["verdict"].startswith("Weder"))
+
+    def test_summary_is_empty_with_too_little_data(self) -> None:
+        readings, weather = make_data()
+        short = [w for w in weather if w.ts < START + 5 * 86400]
+        self.assertIsNone(analysis.build_report(readings, short, "c", "UTC")["summary"])
+
+    def test_summary_numbers_use_german_format(self) -> None:
+        self.assertEqual(analysis._de(2.14, 1), "2,1")
+        self.assertEqual(analysis._de(None), "–")
+
     def test_missing_weather_is_explained(self) -> None:
         readings, _ = make_data()
         report = analysis.build_report(readings, [], "c", "UTC")

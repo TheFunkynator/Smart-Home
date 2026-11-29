@@ -57,6 +57,11 @@
     .range button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
     .head h2 { margin: 0; }
+    .verdict { font-size: 1.0625rem; font-weight: 600; margin: 0 0 8px; }
+    .facts { margin: 8px 0; padding-left: 18px; }
+    .facts li { margin-bottom: 6px; }
+    details.more { margin-top: 12px; }
+    details.more > summary { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; font-weight: 600; cursor: pointer; }
     .footer { color: var(--muted); font-size: 0.8125rem; margin: 16px 0 24px; }
     @media (max-width: 640px) { main { padding: 10px; } .panel { padding: 12px; border-radius: 12px; margin-top: 10px; } .chart-wrap { height: 220px; } }
   </style>
@@ -202,6 +207,28 @@
     const report = data.report;
     if (!report) { root.append(panel("Auswertung", el("p", { class: "hint" }, "Noch keine Sensordaten vorhanden."))); return; }
 
+    if (data.location) for (const note of report.notes || []) root.append(panel("Hinweis", el("p", {}, note)));
+    if (!data.location || !data.weather) return;
+
+    // Kurzfazit: die wichtigsten Aussagen ganz oben
+    const sum = report.summary;
+    if (sum) {
+      const p = panel(`Kurzfazit für „${report.target}“`, el("p", { class: "verdict" }, sum.verdict));
+      if (sum.facts.length) {
+        const ul = el("ul", { class: "facts" });
+        for (const f of sum.facts) ul.append(el("li", {}, f));
+        p.append(ul);
+      }
+      p.append(el("p", { class: "hint" }, `Ausgewertet wurden ${report.days_with_data} Tage. Das ist ein Hinweis, kein Beweis.`));
+      root.append(p);
+    }
+
+    // Alles Weitere ist eingeklappt
+    const more = el("details", { class: "more" });
+    more.append(el("summary", {}, "Alle Details anzeigen"));
+    more.addEventListener("toggle", () => Object.values(charts).forEach((c) => c.resize()));
+    root.append(more);
+
     // Sensorwahl
     const select = el("select", { id: "sensor", "aria-label": "Sensor" });
     for (const s of data.sensors) {
@@ -214,11 +241,7 @@
     const r = el("div", { class: "row" });
     r.append(el("span", {}, "Auswerten für:"), select);
     pick.append(r);
-    root.append(pick);
-
-    if (!data.location) return;
-    for (const note of report.notes || []) root.append(panel("Hinweis", el("p", {}, note)));
-    if (!data.weather) return;
+    more.append(pick);
 
     // Zusammenhänge
     if (report.correlations.length) {
@@ -231,7 +254,7 @@
         const bar = el("div", { class: "bar" }); const i = el("i"); i.style.width = `${Math.round(Math.abs(c.r) * 100)}%`;
         bar.append(i); f.append(bar); p.append(f);
       }
-      root.append(p);
+      more.append(p);
     }
 
     // Tabelle: kalte vs. milde Tage
@@ -250,15 +273,15 @@
         t.append(tr);
       }
       const wrap = el("div", { class: "scroll" }); wrap.append(t);
-      root.append(panel("Kalte und nasse Tage im Vergleich",
+      more.append(panel("Kalte und nasse Tage im Vergleich",
         el("p", { class: "hint" }, "Ist die Ecke an kalten Tagen deutlich kälter als die Referenz, bei gleicher Wassermenge, spricht das für Auskühlung (z. B. Wärmebrücke). Kommt nach Regen mehr Wasser hinzu („Mehr Wasser“ steigt), spricht das für Feuchtigkeit von außen."),
         wrap));
     }
 
     // Diagramme
-    root.append(chartPanel("Verlauf der Feuchte (Tagesmittel)", "c-rh"));
-    root.append(chartPanel("Wetter draußen: Temperatur und Regen", "c-wx"));
-    root.append(chartPanel("Feuchte der Ecke je nach Außentemperatur", "c-sc", "Jeder Punkt ist ein Tag. Liegen die Punkte von links oben nach rechts unten, ist die Ecke bei Kälte feuchter."));
+    more.append(chartPanel("Verlauf der Feuchte (Tagesmittel)", "c-rh"));
+    more.append(chartPanel("Wetter draußen: Temperatur und Regen", "c-wx"));
+    more.append(chartPanel("Feuchte der Ecke je nach Außentemperatur", "c-sc", "Jeder Punkt ist ein Tag. Liegen die Punkte von links oben nach rechts unten, ist die Ecke bei Kälte feuchter."));
 
     // Spitzen
     if (report.events.length) {
@@ -285,10 +308,10 @@
         div.append(el("div", { class: "muted" }, bits.join(" · ")));
         p.append(div);
       }
-      root.append(p);
+      more.append(p);
     }
 
-    root.append(panel("Was diese Auswertung kann und was nicht",
+    more.append(panel("Was diese Auswertung kann und was nicht",
       el("p", { class: "hint" }, "Gemessen wird die Luft an den Sensoren, nicht die Oberfläche der Wand. Ein Zusammenhang mit der Außentemperatur oder dem Regen ist ein Hinweis auf die Ursache, aber kein Beweis. Lüften, Heizen, Duschen und Kochen beeinflussen die Werte ebenfalls. Für ein Gespräch mit dem Vermieter belastbarer sind eine Messung der Wandoberfläche (z. B. Wärmebildkamera) oder ein Gutachten. Von Anfang September bis Mitte November fehlen Messwerte, weil der Hub damals nichts aufgezeichnet hat.")));
 
     drawCharts(report);
