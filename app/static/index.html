@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Home – Raumklima</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #1d2630;
+      --muted: #6b7785;
+      --border: #e1e6ec;
+      --dry: #d9891b;
+      --ok: #2e9e5b;
+      --humid: #2b7bd6;
+      --offline: #9aa4af;
+      --temp: #d2553f;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #12161b;
+        --card: #1c2229;
+        --text: #e8edf2;
+        --muted: #8d99a6;
+        --border: #2a323b;
+        --dry: #f0a94a;
+        --ok: #4cc27f;
+        --humid: #5aa6f0;
+        --offline: #66707b;
+        --temp: #f07a64;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #12161b;
+      --card: #1c2229;
+      --text: #e8edf2;
+      --muted: #8d99a6;
+      --border: #2a323b;
+      --dry: #f0a94a;
+      --ok: #4cc27f;
+      --humid: #5aa6f0;
+      --offline: #66707b;
+      --temp: #f07a64;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    h1 { font-size: 1.5rem; margin: 0; }
+    .meta { color: var(--muted); font-size: 0.875rem; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .name { font-weight: 600; }
+    .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+    .humidity { font-size: 3rem; font-weight: 700; line-height: 1; margin: 14px 0 4px; }
+    .humidity small { font-size: 1.25rem; font-weight: 500; margin-left: 2px; }
+    .label { font-size: 0.875rem; font-weight: 600; }
+    .temp { margin-top: 12px; color: var(--temp); font-weight: 600; }
+    .updated { margin-top: 8px; color: var(--muted); font-size: 0.8125rem; }
+    .band-dry { color: var(--dry); }
+    .band-ok { color: var(--ok); }
+    .band-humid { color: var(--humid); }
+    .band-offline { color: var(--offline); }
+    .panel {
+      margin-top: 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
+    .chart-wrap { position: relative; height: 320px; }
+    .empty { color: var(--muted); padding: 24px 0; text-align: center; }
+    .error { color: var(--temp); }
+    @media (max-width: 480px) {
+      main { padding: 12px; }
+      .humidity { font-size: 2.6rem; }
+      .chart-wrap { height: 260px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Raumklima</h1>
+    <div class="meta" id="status">Lade Daten …</div>
+  </header>
+
+  <section class="cards" id="cards" aria-live="polite"></section>
+
+  <section class="panel">
+    <h2>Luftfeuchtigkeit – letzte 24 Stunden</h2>
+    <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    <div class="empty" id="chart-empty" hidden>Noch keine Verlaufsdaten vorhanden.</div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const REFRESH_MS = 60_000;
+  const COMFORT_MIN = 40;   // % – darunter: trocken
+  const COMFORT_MAX = 60;   // % – darüber: feucht
+  const cardsEl = document.getElementById("cards");
+  const statusEl = document.getElementById("status");
+  const chartEmptyEl = document.getElementById("chart-empty");
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const PALETTE = ["#2b7bd6", "#2e9e5b", "#d9891b", "#8e5bd6", "#d2553f", "#1aa3a3", "#c2417f", "#6b7785"];
+
+  let chart = null;
+
+  function band(h) {
+    if (h < COMFORT_MIN) return { cls: "band-dry", text: "trocken" };
+    if (h > COMFORT_MAX) return { cls: "band-humid", text: "feucht" };
+    return { cls: "band-ok", text: "angenehm" };
+  }
+
+  function ageText(sec) {
+    if (sec < 90) return "gerade eben";
+    const min = Math.round(sec / 60);
+    if (min < 60) return `vor ${min} Min.`;
+    const h = Math.round(min / 60);
+    return `vor ${h} Std.`;
+  }
+
+  function el(tag, attrs = {}, text) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function renderCards(sensors) {
+    cardsEl.replaceChildren();
+    if (sensors.length === 0) {
+      cardsEl.append(el("div", { class: "empty" }, "Keine Sensoren gefunden."));
+      return;
+    }
+    for (const s of sensors) {
+      const b = s.online ? band(s.humidity) : { cls: "band-offline", text: "offline" };
+      const head = el("div", { class: "card-head" });
+      head.append(el("span", { class: "name" }, s.nickname));
+      head.append(el("span", { class: `badge ${b.cls}` }, b.text));
+
+      const hum = el("div", { class: `humidity ${b.cls}` });
+      hum.append(String(s.humidity), el("small", {}, "%"));
+
+      const card = el("article", { class: "card" });
+      card.append(
+        head,
+        hum,
+        el("div", { class: "label" }, "Luftfeuchtigkeit"),
+        el("div", { class: "temp" }, `${s.temperature.toFixed(1)} °C`),
+        el("div", { class: "updated" }, `Gemessen ${ageText(s.age_s)}${s.online ? "" : " · vom Hub als offline gemeldet"}`),
+      );
+      cardsEl.append(card);
+    }
+  }
+
+  function renderChart(history) {
+    const ids = Object.keys(history.sensors);
+    chartEmptyEl.hidden = ids.length > 0;
+    const datasets = ids.map((id, i) => {
+      const s = history.sensors[id];
+      return {
+        label: s.nickname,
+        data: s.points.map((p) => ({ x: p.ts * 1000, y: p.humidity })),
+        borderColor: PALETTE[i % PALETTE.length],
+        backgroundColor: PALETTE[i % PALETTE.length],
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.25,
+        spanGaps: true,
+      };
+    });
+
+    const config = {
+      type: "line",
+      data: { datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "nearest", axis: "x", intersect: false },
+        scales: {
+          x: {
+            type: "linear",
+            ticks: {
+              color: css("--muted"),
+              maxTicksLimit: 8,
+              callback: (v) => new Date(v).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
+            },
+            grid: { color: css("--border") },
+          },
+          y: {
+            min: 0,
+            max: 100,
+            ticks: { color: css("--muted"), callback: (v) => `${v} %` },
+            grid: { color: css("--border") },
+          },
+        },
+        plugins: {
+          legend: { labels: { color: css("--text") } },
+          tooltip: {
+            callbacks: {
+              title: (items) => new Date(items[0].parsed.x).toLocaleString("de-DE"),
+              label: (item) => `${item.dataset.label}: ${item.parsed.y} %`,
+            },
+          },
+        },
+      },
+    };
+
+    if (chart) {
+      chart.destroy();
+    }
+    chart = new Chart(document.getElementById("chart"), config);
+  }
+
+  async function getJson(url) {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  async function refresh() {
+    let sensors, history;
+    try {
+      [sensors, history] = await Promise.all([
+        getJson("/api/sensors"),
+        getJson("/api/history?hours=24"),
+      ]);
+    } catch (err) {
+      statusEl.classList.add("error");
+      statusEl.textContent = `Fehler beim Laden: ${err.message}`;
+      return;
+    }
+    renderCards(sensors.sensors);
+    if (typeof Chart === "undefined") {
+      chartEmptyEl.hidden = false;
+      chartEmptyEl.textContent = "Diagramm nicht verfügbar (Chart.js konnte nicht geladen werden).";
+    } else {
+      renderChart(history);
+    }
+    statusEl.classList.remove("error");
+    statusEl.textContent = `Aktualisiert ${new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
+  }
+
+  refresh();
+  setInterval(refresh, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

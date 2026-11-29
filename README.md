@@ -1,0 +1,91 @@
+# Smart Home – Raumklima-Dashboard
+
+Ein kleines Dashboard, das die Luftfeuchtigkeit und Temperatur deiner
+**Tapo-Sensoren T310 / T315** anzeigt. Die Werte werden lokal über den
+**Tapo H100 Hub** ausgelesen, in einer SQLite-Datenbank gespeichert und im
+Browser (auch auf dem Handy) als Karten und 24-Stunden-Diagramm dargestellt.
+
+## Voraussetzungen
+
+- Tapo **H100** Hub mit gekoppelten Sensoren **T310** oder **T315**
+  (Sensoren, die nur per Bluetooth an einem anderen Gerät hängen, werden nicht unterstützt).
+- Das **Tapo-Konto** (E-Mail + Passwort), mit dem der Hub in der Tapo-App eingerichtet wurde.
+- Der Hub hat eine **feste IP-Adresse** (im Router eine DHCP-Reservierung anlegen).
+- Python 3.10 oder neuer.
+
+> Hinweis: Tapo bietet keine offizielle öffentliche API an. Der Zugriff erfolgt über
+> die inoffizielle Bibliothek [`tapo`](https://pypi.org/project/tapo/). Sie kann sich bei
+> Firmware-Updates von Tapo ändern.
+
+## Einrichtung
+
+```bash
+git clone https://github.com/TheFunkynator/Smart-Home.git
+cd Smart-Home
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env
+# .env öffnen und TAPO_USERNAME, TAPO_PASSWORD und TAPO_HUB_IP eintragen
+```
+
+## Starten
+
+```bash
+set -a; source .env; set +a
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Danach im Browser `http://<IP-des-Rechners>:8000` öffnen. Auf dem Handy funktioniert
+die Adresse im selben WLAN.
+
+Die Abfrage läuft im Hintergrund alle `POLL_INTERVAL_S` Sekunden (Standard: 60).
+Die Seite aktualisiert sich selbst jede Minute.
+
+## Konfiguration
+
+| Variable         | Standard          | Bedeutung                                   |
+|------------------|-------------------|---------------------------------------------|
+| `TAPO_USERNAME`  | –                 | Tapo-Konto (E-Mail)                         |
+| `TAPO_PASSWORD`  | –                 | Tapo-Konto (Passwort)                       |
+| `TAPO_HUB_IP`    | –                 | Lokale IP des H100 Hubs                     |
+| `POLL_INTERVAL_S`| `60`              | Abfrageintervall in Sekunden                |
+| `DB_PATH`        | `data/readings.db`| Speicherort der SQLite-Datenbank            |
+| `RETENTION_DAYS` | `90`              | Aufbewahrungsdauer der Messwerte in Tagen   |
+
+Die Namen der Sensoren kommen direkt aus der Tapo-App (Feld „Nickname“). Änderst du
+dort einen Namen, übernimmt das Dashboard ihn bei der nächsten Abfrage.
+
+## API
+
+- `GET /api/sensors` – letzter Messwert pro Sensor (Temperatur, Feuchte, Online-Status, Alter)
+- `GET /api/history?hours=24` – Verlauf der letzten Stunden, gruppiert nach Sensor (1–2160 Std.)
+
+## Projektstruktur
+
+```
+app/
+  config.py      Einstellungen aus Umgebungsvariablen
+  sensors.py     Abfrage der T310/T315 über den H100 Hub
+  storage.py     SQLite-Speicher (Schreiben, Abfragen, Aufräumen)
+  main.py        FastAPI-App, Hintergrund-Abfrage, API-Routen
+  static/        Dashboard (eine HTML-Datei, Chart.js von cdnjs)
+tests/           Tests für den Speicher
+```
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+## Bekannte Grenzen
+
+- **Status „offline“:** Der Hub aktualisiert den Online-Status batteriebetriebener
+  Sensoren nur langsam. Ein entfernter Sensor kann noch längere Zeit als online gelten.
+- **Berichtsintervall:** Der Sensor meldet seine Werte im Intervall von `report_interval`
+  (meist wenige Minuten). Kürzere Abfragen bringen keine neueren Werte.
+- **Kein Login-Schutz:** Das Dashboard hat keine Anmeldung. Im Heimnetz betreiben, nicht
+  direkt ins Internet freigeben.
+- Die Zugangsdaten liegen in `.env` im Klartext. Die Datei ist per `.gitignore` vom Repo ausgeschlossen.
