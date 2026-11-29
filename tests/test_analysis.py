@@ -178,6 +178,12 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("mehr Wasser", s["verdict"])
         self.assertTrue(any("kälter als die Referenz" in f for f in s["facts"]))
 
+    def test_summary_facts_keep_unit_capitalisation(self) -> None:
+        readings, weather = make_scenario("thermal_bridge")
+        facts = " ".join(analysis.build_report(readings, weather, "c", "UTC")["summary"]["facts"])
+        self.assertIn("draußen", facts)
+        self.assertNotIn("°c", facts)
+
     def test_summary_for_moisture_from_outside(self) -> None:
         readings, weather = make_scenario("intrusion")
         s = analysis.build_report(readings, weather, "c", "UTC")["summary"]
@@ -198,6 +204,42 @@ class ReportTest(unittest.TestCase):
     def test_summary_numbers_use_german_format(self) -> None:
         self.assertEqual(analysis._de(2.14, 1), "2,1")
         self.assertEqual(analysis._de(None), "–")
+
+    def _rain3_by_ts(self, weather) -> dict[int, float]:
+        daily: dict[int, float] = {}
+        for w in weather:
+            daily[(w.ts - START) // 86400] = daily.get((w.ts - START) // 86400, 0) + (w.precipitation or 0)
+        return {w.ts: sum(daily.get((w.ts - START) // 86400 - k, 0) for k in range(3)) for w in weather}
+
+    def test_rain_chart_groups_days_and_flags_corner_specific_effect(self) -> None:
+        readings, weather = make_data(rain_effect=0.6)  # nur die Ecke reagiert auf Regen
+        rc = analysis.build_report(readings, weather, "c", "UTC")["rain_chart"]["three_day"]
+        cats = {c["label"]: c for c in rc["categories"]}
+        self.assertGreater(cats["sehr nass"]["rh_mean"], cats["trocken"]["rh_mean"] + 5)
+        self.assertLess(abs(cats["sehr nass"]["ref_rh"] - cats["trocken"]["ref_rh"]), 2)
+        self.assertIn("deutlich feuchter", rc["caption"])
+        self.assertIn("zusätzlich", rc["caption"])
+        self.assertEqual(sum(c["days"] for c in rc["categories"]), 58)  # Tage mit Regen der letzten 3 Tage
+
+    def test_rain_chart_says_normal_when_all_rooms_react(self) -> None:
+        readings, weather = make_data(rain_effect=0.6)
+        rain3 = self._rain3_by_ts(weather)
+        readings["r"]["rows"] = [(ts, tc, rh + 0.6 * rain3[ts]) for ts, tc, rh in readings["r"]["rows"]]
+        caption = analysis.build_report(readings, weather, "c", "UTC")["rain_chart"]["three_day"]["caption"]
+        self.assertIn("alle Räume feuchter", caption)
+        self.assertIn("kein Sonderfall", caption)
+
+    def test_rain_chart_without_effect(self) -> None:
+        readings, weather = make_data()
+        caption = analysis.build_report(readings, weather, "c", "UTC")["rain_chart"]["daily"]["caption"]
+        self.assertIn("kein erkennbarer Unterschied", caption)
+
+    def test_rain_chart_ignores_groups_with_too_few_days_in_caption(self) -> None:
+        cats = [
+            {"label": "trocken", "rule": "a", "days": 10, "rh_mean": 50.0, "ref_rh": 50.0},
+            {"label": "nass", "rule": "b", "days": 2, "rh_mean": 80.0, "ref_rh": 50.0},
+        ]
+        self.assertIsNone(analysis._rain_caption(cats))
 
     def test_missing_weather_is_explained(self) -> None:
         readings, _ = make_data()

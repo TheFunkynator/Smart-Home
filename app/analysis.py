@@ -187,6 +187,7 @@ def build_report(
         "events": [],
         "notes": [],
         "summary": None,
+        "rain_chart": None,
     }
     if not weather:
         report["notes"].append("Es liegen noch keine Wetterdaten vor.")
@@ -199,6 +200,7 @@ def build_report(
         report["correlations"] = _correlations(joint, bool(reference_ids))
         report["bins"] = _bins(joint)
         report["summary"] = _summary(report["correlations"], report["bins"])
+        report["rain_chart"] = _rain_chart(joint)
 
     report["events"], report["event_summary"] = _events(tgt, ref, wx, daily, day_of)
     if not reference_ids:
@@ -291,7 +293,7 @@ def _summary(correlations: list[dict], bins: list[dict]) -> dict | None:
     mild_bin = by.get("Milde Tage")
     if cold_bin and mild_bin:
         facts.append(
-            f"{cold_bin['label']} ({cold_bin['rule'].lower().replace('außen', 'draußen')}): Ecke {_de(cold_bin['rh_mean'])} %"
+            f"{cold_bin['label']} ({cold_bin['rule'].replace('Außen', 'draußen')}): Ecke {_de(cold_bin['rh_mean'])} %"
             + (f", Referenz {_de(cold_bin['ref_rh'])} %" if cold_bin["ref_rh"] is not None else "")
             + f". Milde Tage: Ecke {_de(mild_bin['rh_mean'])} %"
             + (f", Referenz {_de(mild_bin['ref_rh'])} %." if mild_bin["ref_rh"] is not None else ".")
@@ -306,6 +308,73 @@ def _summary(correlations: list[dict], bins: list[dict]) -> dict | None:
     if wet and dry:
         facts.append(f"Nach viel Regen: Ecke {_de(wet['rh_mean'])} %, an trockenen Tagen {_de(dry['rh_mean'])} %.")
     return {"kind": kind, "verdict": verdict, "facts": facts}
+
+
+RAIN_STEPS = {
+    # Regen am selben Tag (mm)
+    "daily": ("rain", [
+        ("trocken", "unter 0,2 mm", lambda v: v < 0.2),
+        ("leicht", "0,2 bis 3 mm", lambda v: 0.2 <= v < 3),
+        ("mäßig", "3 bis 10 mm", lambda v: 3 <= v < 10),
+        ("stark", "ab 10 mm", lambda v: v >= 10),
+    ]),
+    # Regen der letzten drei Tage (mm)
+    "three_day": ("rain_3d", [
+        ("trocken", "unter 1 mm", lambda v: v < 1),
+        ("leicht", "1 bis 5 mm", lambda v: 1 <= v < 5),
+        ("nass", "5 bis 15 mm", lambda v: 5 <= v < 15),
+        ("sehr nass", "ab 15 mm", lambda v: v >= 15),
+    ]),
+}
+MIN_DAYS_PER_CATEGORY = 3
+
+
+def _rain_caption(cats: list[dict]) -> str | None:
+    """Ein Satz zum Vergleich der trockensten mit der nassesten Gruppe (mindestens 3 Tage je Gruppe)."""
+    solid = [c for c in cats if c["days"] >= MIN_DAYS_PER_CATEGORY]
+    if len(solid) < 2:
+        return None
+    dry, wet = solid[0], solid[-1]
+    d_corner = wet["rh_mean"] - dry["rh_mean"]
+    d_ref = wet["ref_rh"] - dry["ref_rh"] if wet["ref_rh"] is not None and dry["ref_rh"] is not None else None
+    base = f"Bei „{wet['label']}“ ({wet['rule']}) im Vergleich zu „{dry['label']}“ ({dry['rule']})"
+    corner = f"Ecke {_de(dry['rh_mean'])} % → {_de(wet['rh_mean'])} %"
+    ref = f", Referenz {_de(dry['ref_rh'])} % → {_de(wet['ref_rh'])} %" if d_ref is not None else ""
+    if abs(d_corner) < 3:
+        return f"{base}: kein erkennbarer Unterschied ({corner}{ref})."
+    if d_corner < 0:
+        return f"{base} war die Ecke sogar trockener ({corner}{ref}). Regen allein erklärt die Feuchte der Ecke also nicht."
+    if d_ref is None or d_corner - d_ref >= 3:
+        return (
+            f"{base} war die Ecke deutlich feuchter ({corner}{ref}). "
+            "Die Referenz-Räume reagieren weniger auf Regen. Das spricht dafür, dass Regen die Ecke zusätzlich beeinflusst."
+        )
+    return (
+        f"{base} sind alle Räume feuchter ({corner}{ref}). "
+        "Das ist normal und kein Sonderfall der Ecke."
+    )
+
+
+def _rain_chart(joint: list[dict]) -> dict:
+    """Feuchte der Ecke und der Referenz, nach Regenmenge gruppiert (Regen am Tag / in 3 Tagen)."""
+    result = {}
+    for name, (key, steps) in RAIN_STEPS.items():
+        cats = []
+        for label, rule, cond in steps:
+            days = [d for d in joint if d[key] is not None and cond(d[key])]
+            if not days:
+                continue
+            cats.append(
+                {
+                    "label": label,
+                    "rule": rule,
+                    "days": len(days),
+                    "rh_mean": _r(_mean([d["rh_mean"] for d in days])),
+                    "ref_rh": _r(_mean([d["ref_rh"] for d in days])),
+                }
+            )
+        result[name] = {"categories": cats, "caption": _rain_caption(cats)}
+    return result
 
 
 def _bins(joint: list[dict]) -> list[dict]:

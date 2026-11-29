@@ -57,6 +57,7 @@
     .range button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
     .head h2 { margin: 0; }
+    .verdict2 { margin: 10px 0 6px; }
     .verdict { font-size: 1.0625rem; font-weight: 600; margin: 0 0 8px; }
     .facts { margin: 8px 0; padding-left: 18px; }
     .facts li { margin-bottom: 6px; }
@@ -117,6 +118,7 @@
 
   let deviceId = null;
   let rangeDays = 0;           // 0 = alles
+  let rainMode = "three_day";   // oder "daily"
   let charts = {};
   let pollTimer = null;
   let knownVersion = null;
@@ -220,6 +222,29 @@
         p.append(ul);
       }
       p.append(el("p", { class: "hint" }, `Ausgewertet wurden ${report.days_with_data} Tage. Das ist ein Hinweis, kein Beweis.`));
+      root.append(p);
+    }
+
+    // Grafik: nasse gegen trockene Tage
+    if (report.rain_chart) {
+      const rc = report.rain_chart[rainMode];
+      const p = panel(`Wird „${report.target}“ an nassen Tagen feuchter?`);
+      const toggle = el("div", { class: "range", role: "group", "aria-label": "Regen" });
+      for (const [label, mode] of [["Regen der letzten 3 Tage", "three_day"], ["Regen am selben Tag", "daily"]]) {
+        const b = el("button", { type: "button", "aria-pressed": String(mode === rainMode) }, label);
+        b.addEventListener("click", () => { rainMode = mode; if (lastData) renderContent(lastData); });
+        toggle.append(b);
+      }
+      p.append(toggle);
+      if (rc.categories.length >= 2) {
+        const wrap = el("div", { class: "chart-wrap", style: "margin-top:10px" });
+        wrap.append(el("canvas", { id: "c-rain" }));
+        p.append(wrap);
+        if (rc.caption) p.append(el("p", { class: "verdict2" }, rc.caption));
+        p.append(el("p", { class: "hint" }, "Jede Säule ist der Durchschnitt aller Tage mit dieser Regenmenge. Die Achse beginnt nicht bei null."));
+      } else {
+        p.append(el("p", { class: "hint" }, "Noch zu wenige Tage mit unterschiedlichem Regen für einen Vergleich."));
+      }
       root.append(p);
     }
 
@@ -337,8 +362,53 @@
     return p;
   }
 
+  const valueLabels = {
+    id: "valueLabels",
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      ctx.save();
+      ctx.fillStyle = CHART_TEXT; ctx.font = "600 12px system-ui, sans-serif"; ctx.textAlign = "center";
+      chart.data.datasets.forEach((ds, i) => chart.getDatasetMeta(i).data.forEach((bar, j) => {
+        const v = ds.data[j];
+        if (v !== null && v !== undefined) ctx.fillText(`${Math.round(v)} %`, bar.x, bar.y - 4);
+      }));
+      ctx.restore();
+    },
+  };
+
+  function drawRainChart(report) {
+    const canvas = $("c-rain");
+    if (!canvas || typeof Chart === "undefined") return;
+    const cats = report.rain_chart[rainMode].categories;
+    const values = cats.flatMap((c) => [c.rh_mean, c.ref_rh]).filter((v) => v !== null);
+    const min = Math.max(0, Math.floor((Math.min(...values) - 8) / 5) * 5);
+    const max = Math.min(100, Math.ceil((Math.max(...values) + 8) / 5) * 5);
+    const bars = [{ label: report.target, data: cats.map((c) => c.rh_mean), backgroundColor: "#2b7bd6" }];
+    if (cats.some((c) => c.ref_rh !== null)) bars.push({ label: "Referenz-Räume", data: cats.map((c) => c.ref_rh), backgroundColor: "#2e9e5b" });
+    charts.rain = new Chart(canvas, {
+      type: "bar",
+      data: { labels: cats.map((c) => [c.label, `${c.days} Tage`]), datasets: bars },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        scales: {
+          x: { ticks: { color: CHART_TEXT }, grid: { display: false } },
+          y: { min, max, ticks: { color: CHART_TEXT, callback: (v) => `${v} %` }, grid: { color: CHART_GRID } },
+        },
+        plugins: {
+          legend: { labels: { color: CHART_TEXT, boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } },
+          tooltip: { callbacks: {
+            title: (items) => { const c = cats[items[0].dataIndex]; return `${c.label} (${c.rule}), ${c.days} Tage`; },
+            label: (i) => `${i.dataset.label}: ${nf(i.parsed.y)} %`,
+          } },
+        },
+      },
+      plugins: [valueLabels],
+    });
+  }
+
   function drawCharts(report) {
     if (typeof Chart === "undefined") return;
+    drawRainChart(report);
     const all = report.daily;
     const days = rangeDays > 0 ? all.slice(-rangeDays) : all;
     const x = (d) => dayMs(d.date);
