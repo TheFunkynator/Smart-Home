@@ -11,7 +11,7 @@ class Settings:
     hub_ip: str
     poll_interval_s: int
     db_path: str
-    retention_days: int
+    timezone: str  # Zeitzone der Tapo-App-Exporte (Ortszeit)
 
 
 def _required(name: str) -> str:
@@ -28,5 +28,5 @@ def load_settings() -> Settings:
         hub_ip=_required("TAPO_HUB_IP"),
         poll_interval_s=int(os.environ.get("POLL_INTERVAL_S", "3600")),
         db_path=os.environ.get("DB_PATH", "data/readings.db"),
-        retention_days=int(os.environ.get("RETENTION_DAYS", "90")),
+        timezone=os.environ.get("TIMEZONE", "Europe/Berlin").strip() or "Europe/Berlin",
     )

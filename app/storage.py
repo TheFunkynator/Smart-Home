@@ -1,11 +1,11 @@
 """SQLite-Speicher für die Sensorwerte."""
 
 import sqlite3
-import time
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.importer import ParsedRow
 from app.sensors import HistoryPoint, Reading
 
 SCHEMA = """
@@ -68,10 +68,96 @@ def insert_history(db_path: str, points: list[HistoryPoint]) -> None:
         )
 
 
-def prune(db_path: str, retention_days: int) -> None:
-    cutoff = int(time.time()) - retention_days * 86400
+class ImportRejected(ValueError):
+    """Der Import wurde abgelehnt. Die Meldung ist für Anwender gedacht."""
+
+
+@dataclass(frozen=True)
+class ImportSummary:
+    nickname: str
+    parsed: int  # Werte in der Datei
+    added: int  # davon neu gespeichert
+    first_ts: int
+    last_ts: int
+    overlap: int  # Zeitpunkte, zu denen schon Hub-Werte vorlagen
+    mean_diff: float | None  # mittlere Abweichung der Luftfeuchte auf diesen Zeitpunkten
+
+
+def import_history(
+    db_path: str,
+    device_id: str,
+    rows: list[ParsedRow],
+    *,
+    min_overlap: int = 8,
+    max_mean_diff: float = 4.0,
+) -> ImportSummary:
+    """Übernimmt Werte aus einem Tapo-Export für einen Sensor.
+
+    Bereits gespeicherte Zeitpunkte bleiben unverändert. Gibt es genug
+    Überschneidung mit vorhandenen Hub-Werten und weichen die Luftfeuchten im
+    Mittel stark ab, wurde vermutlich der falsche Sensor gewählt: dann wird
+    nichts gespeichert.
+    """
+    first_ts, last_ts = rows[0].ts, rows[-1].ts
     with closing(_connect(db_path)) as conn, conn:
-        conn.execute("DELETE FROM readings WHERE ts < ?", (cutoff,))
+        known = conn.execute(
+            "SELECT nickname FROM readings WHERE device_id = ? ORDER BY ts DESC LIMIT 1",
+            (device_id,),
+        ).fetchone()
+        if known is None:
+            raise ImportRejected(
+                "Dieser Sensor ist unbekannt. Er muss einmal vom Hub abgefragt worden sein."
+            )
+        nickname = known["nickname"]
+
+        existing = {
+            r["ts"]: r["humidity"]
+            for r in conn.execute(
+                "SELECT ts, humidity FROM readings WHERE device_id = ? AND ts BETWEEN ? AND ?",
+                (device_id, first_ts, last_ts),
+            )
+        }
+        diffs = [abs(existing[r.ts] - r.humidity) for r in rows if r.ts in existing]
+        mean_diff = sum(diffs) / len(diffs) if diffs else None
+        if mean_diff is not None and len(diffs) >= min_overlap and mean_diff > max_mean_diff:
+            raise ImportRejected(
+                f"Die Datei passt vermutlich nicht zum Sensor „{nickname}“: Die Luftfeuchte "
+                f"weicht von den bereits gespeicherten Werten im Mittel um {mean_diff:.0f} % ab. "
+                "Bitte den richtigen Sensor wählen. Es wurde nichts gespeichert."
+            )
+
+        before = conn.total_changes
+        conn.executemany(
+            "INSERT OR IGNORE INTO readings "
+            "(ts, device_id, nickname, temperature, humidity, online) "
+            "VALUES (?, ?, ?, ?, ?, 1)",
+            [(r.ts, device_id, nickname, r.temperature, r.humidity) for r in rows],
+        )
+        added = conn.total_changes - before
+
+    return ImportSummary(
+        nickname=nickname,
+        parsed=len(rows),
+        added=added,
+        first_ts=first_ts,
+        last_ts=last_ts,
+        overlap=len(diffs),
+        mean_diff=mean_diff,
+    )
+
+
+def earliest_ts(db_path: str) -> int | None:
+    with closing(_connect(db_path)) as conn:
+        row = conn.execute("SELECT MIN(ts) AS first_ts FROM readings").fetchone()
+    return row["first_ts"]
+
+
+def choose_bucket(span_s: int, max_points: int = 800) -> int:
+    """Zeitfenster (Sekunden) für die Mittelung, damit ein Diagramm höchstens
+    etwa `max_points` Punkte pro Sensor bekommt. Mindestens 15 Minuten."""
+    step = 900
+    ideal = -(-max(span_s, 1) // max_points)  # aufrunden
+    return max(step, -(-ideal // step) * step)
 
 
 @dataclass(frozen=True)
@@ -107,15 +193,32 @@ def latest_readings(db_path: str) -> list[LatestReading]:
         ]
 
 
-def history(db_path: str, since_ts: int) -> dict[str, dict]:
-    """Verlauf seit `since_ts`, gruppiert nach Sensor."""
-    sql = """
-        SELECT ts, device_id, nickname, temperature, humidity
-        FROM readings WHERE ts >= ? ORDER BY ts
+def history(db_path: str, since_ts: int, bucket_s: int | None = None) -> dict[str, dict]:
+    """Verlauf seit `since_ts`, gruppiert nach Sensor.
+
+    Mit `bucket_s` werden die Werte je Zeitfenster gemittelt (für lange Zeiträume).
     """
     result: dict[str, dict] = {}
     with closing(_connect(db_path)) as conn:
-        for row in conn.execute(sql, (since_ts,)):
+        if bucket_s:
+            cursor = conn.execute(
+                """
+                SELECT (ts / :b) * :b AS ts, device_id, MAX(nickname) AS nickname,
+                       AVG(temperature) AS temperature, AVG(humidity) AS humidity
+                FROM readings WHERE ts >= :since
+                GROUP BY device_id, (ts / :b) ORDER BY ts
+                """,
+                {"b": bucket_s, "since": since_ts},
+            )
+        else:
+            cursor = conn.execute(
+                """
+                SELECT ts, device_id, nickname, temperature, humidity
+                FROM readings WHERE ts >= ? ORDER BY ts
+                """,
+                (since_ts,),
+            )
+        for row in cursor:
             entry = result.setdefault(
                 row["device_id"],
                 {"nickname": row["nickname"], "points": []},
@@ -123,8 +226,8 @@ def history(db_path: str, since_ts: int) -> dict[str, dict]:
             entry["points"].append(
                 {
                     "ts": row["ts"],
-                    "temperature": row["temperature"],
-                    "humidity": row["humidity"],
+                    "temperature": round(row["temperature"], 1),
+                    "humidity": round(row["humidity"], 1),
                 }
             )
     return result

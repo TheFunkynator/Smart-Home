@@ -86,6 +86,29 @@
       padding: 16px;
     }
     .panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .panel-head h2 { margin: 0; }
+    .range { display: flex; gap: 4px; flex-wrap: wrap; }
+    .range button {
+      font: inherit; font-size: 0.875rem; color: var(--text); background: transparent;
+      border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer;
+    }
+    .range button[aria-pressed="true"] { background: var(--humid); border-color: var(--humid); color: #fff; }
+    .hint { color: var(--muted); font-size: 0.875rem; margin: 0 0 12px; }
+    .import-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .import-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; color: var(--muted); }
+    .import-form select, .import-form input[type="file"] {
+      font: inherit; color: var(--text); background: var(--bg);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px; max-width: 100%;
+    }
+    .import-form button {
+      font: inherit; font-weight: 600; color: #fff; background: var(--humid);
+      border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer;
+    }
+    .import-form button:disabled { opacity: 0.6; cursor: progress; }
+    #import-result { margin: 12px 0 0; }
+    #import-result.ok { color: var(--ok); }
+    #import-result.fail { color: var(--temp); }
     .chart-wrap { position: relative; height: 320px; }
     .empty { color: var(--muted); padding: 24px 0; text-align: center; }
     .error { color: var(--temp); }
@@ -106,9 +129,36 @@
   <section class="cards" id="cards" aria-live="polite"></section>
 
   <section class="panel">
-    <h2>Luftfeuchtigkeit – letzte 24 Stunden</h2>
+    <div class="panel-head">
+      <h2>Luftfeuchtigkeit im Verlauf</h2>
+      <div class="range" id="range" role="group" aria-label="Zeitraum">
+        <button type="button" data-hours="24" aria-pressed="true">24 Std.</button>
+        <button type="button" data-hours="168" aria-pressed="false">7 Tage</button>
+        <button type="button" data-hours="720" aria-pressed="false">30 Tage</button>
+        <button type="button" data-hours="0" aria-pressed="false">Alles</button>
+      </div>
+    </div>
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
     <div class="empty" id="chart-empty" hidden>Noch keine Verlaufsdaten vorhanden.</div>
+  </section>
+
+  <section class="panel">
+    <h2>Ältere Werte aus der Tapo-App importieren</h2>
+    <p class="hint">
+      In der Tapo-App: Sensor öffnen → Verlauf → „Alle anzeigen“ → Download-Symbol → Intervall
+      15 Minuten → Export. Die Datei kommt per E-Mail. Wähle hier den passenden Sensor und die Datei aus.
+      Bereits vorhandene Werte werden nicht überschrieben.
+    </p>
+    <form class="import-form" id="import-form">
+      <label>Sensor
+        <select id="import-sensor" required></select>
+      </label>
+      <label>Datei (.csv)
+        <input type="file" id="import-file" accept=".csv,text/csv,text/plain" required>
+      </label>
+      <button type="submit" id="import-btn">Importieren</button>
+    </form>
+    <p id="import-result" role="status"></p>
   </section>
 </main>
 
@@ -123,6 +173,8 @@
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const PALETTE = ["#2b7bd6", "#2e9e5b", "#d9891b", "#8e5bd6", "#d2553f", "#1aa3a3", "#c2417f", "#6b7785"];
 
+  const MAX_HOURS = 24 * 365 * 20;  // "Alles"
+  let rangeHours = 24;               // 0 = Alles
   let chart = null;
 
   function band(h) {
@@ -190,6 +242,22 @@
       };
     });
 
+    // Zeitachse = gewählter Zeitraum (bei "Alles": ab dem ersten Messwert)
+    const allTs = ids.flatMap((id) => history.sensors[id].points.map((p) => p.ts * 1000));
+    const xMax = Date.now();
+    const xMin = rangeHours > 0
+      ? xMax - rangeHours * 3600_000
+      : (allTs.length ? Math.min(...allTs) : xMax - 24 * 3600_000);
+    const spanH = (xMax - xMin) / 3600_000;
+
+    function tickLabel(v) {
+      const d = new Date(v);
+      if (spanH <= 36) return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      if (spanH <= 24 * 10) return d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
+      if (spanH <= 24 * 300) return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+      return d.toLocaleDateString("de-DE", { month: "2-digit", year: "2-digit" });
+    }
+
     const config = {
       type: "line",
       data: { datasets },
@@ -200,10 +268,12 @@
         scales: {
           x: {
             type: "linear",
+            min: xMin,
+            max: xMax,
             ticks: {
               color: css("--muted"),
-              maxTicksLimit: 8,
-              callback: (v) => new Date(v).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
+              count: 7,
+              callback: tickLabel,
             },
             grid: { color: css("--border") },
           },
@@ -243,7 +313,7 @@
     try {
       [sensors, history] = await Promise.all([
         getJson("/api/sensors"),
-        getJson("/api/history?hours=24"),
+        getJson(`/api/history?hours=${rangeHours > 0 ? rangeHours : MAX_HOURS}`),
       ]);
     } catch (err) {
       statusEl.classList.add("error");
@@ -251,6 +321,7 @@
       return;
     }
     renderCards(sensors.sensors);
+    fillSensorSelect(sensors.sensors);
     if (typeof Chart === "undefined") {
       chartEmptyEl.hidden = false;
       chartEmptyEl.textContent = "Diagramm nicht verfügbar (Chart.js konnte nicht geladen werden).";
@@ -260,6 +331,65 @@
     statusEl.classList.remove("error");
     statusEl.textContent = `Aktualisiert ${new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
   }
+
+  // --- Zeitraum wählen ---
+  document.getElementById("range").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-hours]");
+    if (!btn) return;
+    rangeHours = Number(btn.dataset.hours);
+    for (const b of document.querySelectorAll("#range button")) {
+      b.setAttribute("aria-pressed", String(b === btn));
+    }
+    refresh();
+  });
+
+  // --- Import aus der Tapo-App ---
+  const sensorSelect = document.getElementById("import-sensor");
+
+  function fillSensorSelect(sensors) {
+    const current = sensorSelect.value;
+    sensorSelect.replaceChildren(...sensors.map((s) => el("option", { value: s.device_id }, s.nickname)));
+    if (current && sensors.some((s) => s.device_id === current)) sensorSelect.value = current;
+  }
+
+  document.getElementById("import-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fileInput = document.getElementById("import-file");
+    const resultEl = document.getElementById("import-result");
+    const btn = document.getElementById("import-btn");
+    const file = fileInput.files[0];
+    if (!file || !sensorSelect.value) return;
+
+    btn.disabled = true;
+    resultEl.className = "";
+    resultEl.textContent = "Importiere …";
+    try {
+      const res = await fetch(`/api/import?device_id=${encodeURIComponent(sensorSelect.value)}`, {
+        method: "POST",
+        headers: { "Content-Type": "text/csv" },
+        body: await file.text(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : `Fehler ${res.status}`);
+      }
+      const day = (ts) => new Date(ts * 1000).toLocaleDateString("de-DE");
+      let msg = `${data.added} neue Werte für „${data.nickname}“ importiert (${day(data.first_ts)} bis ${day(data.last_ts)}).`;
+      if (data.skipped > 0) msg += ` ${data.skipped} waren schon vorhanden.`;
+      if (data.overlap >= 8 && data.mean_diff !== null) {
+        msg += ` Abgleich mit vorhandenen Werten: durchschnittliche Abweichung ${data.mean_diff.toFixed(1)} %.`;
+      }
+      resultEl.className = "ok";
+      resultEl.textContent = msg;
+      fileInput.value = "";
+      await refresh();
+    } catch (err) {
+      resultEl.className = "fail";
+      resultEl.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   refresh();
   setInterval(refresh, REFRESH_MS);

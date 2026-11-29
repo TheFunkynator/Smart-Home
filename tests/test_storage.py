@@ -50,14 +50,32 @@ class StorageTest(unittest.TestCase):
         recent = storage.history(self.db, since_ts=now - 2 * 3600)
         self.assertEqual([p["humidity"] for p in recent["a"]["points"]], [50])
 
-    def test_prune_removes_old_rows(self) -> None:
+    def test_old_values_are_kept(self) -> None:
         now = int(time.time())
-        storage.insert_readings(self.db, now - 200 * 86400, [_reading("a", "Alt", 40)])
+        storage.insert_readings(self.db, now - 700 * 86400, [_reading("a", "Alt", 40)])
         storage.insert_readings(self.db, now, [_reading("a", "Alt", 41)])
-        storage.prune(self.db, retention_days=90)
 
         hist = storage.history(self.db, since_ts=0)
-        self.assertEqual([p["humidity"] for p in hist["a"]["points"]], [41])
+        self.assertEqual([p["humidity"] for p in hist["a"]["points"]], [40, 41])
+
+    def test_history_buckets_average_values(self) -> None:
+        base = 1_800_000_000 // 3600 * 3600
+        storage.insert_history(
+            self.db,
+            [HistoryPoint("a", "Bad", base + i * 900, 20.0, 60 + i, True) for i in range(8)],
+        )
+        points = storage.history(self.db, since_ts=base, bucket_s=3600)["a"]["points"]
+        self.assertEqual(len(points), 2)
+        self.assertEqual(points[0]["humidity"], 61.5)  # Mittel aus 60, 61, 62, 63
+        self.assertEqual(points[1]["humidity"], 65.5)
+
+    def test_choose_bucket_limits_point_count(self) -> None:
+        self.assertEqual(storage.choose_bucket(24 * 3600), 900)
+        self.assertEqual(storage.choose_bucket(7 * 24 * 3600), 900)
+        two_years = 2 * 365 * 24 * 3600
+        bucket = storage.choose_bucket(two_years)
+        self.assertEqual(bucket % 900, 0)
+        self.assertLessEqual(two_years // bucket, 800)
 
     def test_history_overlap_does_not_duplicate(self) -> None:
         base = int(time.time()) // 900 * 900

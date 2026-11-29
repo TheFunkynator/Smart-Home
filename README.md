@@ -59,7 +59,7 @@ dabei aber nur den zuletzt gespeicherten Stand.
 | `TAPO_HUB_IP`    | –                 | Lokale IP des H100 Hubs                     |
 | `POLL_INTERVAL_S`| `3600`            | Abfrageintervall in Sekunden (3600 = stündlich) |
 | `DB_PATH`        | `data/readings.db`| Speicherort der SQLite-Datenbank            |
-| `RETENTION_DAYS` | `90`              | Aufbewahrungsdauer der Messwerte in Tagen   |
+| `TIMEZONE`       | `Europe/Berlin`   | Zeitzone der Exportdateien aus der Tapo-App |
 
 Die Namen der Sensoren kommen direkt aus der Tapo-App (Feld „Nickname“). Änderst du
 dort einen Namen, übernimmt das Dashboard ihn bei der nächsten Abfrage.
@@ -67,10 +67,35 @@ dort einen Namen, übernimmt das Dashboard ihn bei der nächsten Abfrage.
 ## API
 
 - `GET /api/sensors` – letzter Messwert pro Sensor (Temperatur, Feuchte, Online-Status, Alter)
-- `GET /api/history?hours=24` – Verlauf der letzten Stunden, gruppiert nach Sensor (1–2160 Std.)
+- `GET /api/history?hours=24` – Verlauf der letzten Stunden, gruppiert nach Sensor. Bei langen
+  Zeiträumen werden die Werte gemittelt, damit pro Sensor höchstens rund 800 Punkte kommen.
+- `POST /api/import?device_id=…` – importiert eine CSV-Exportdatei der Tapo-App (Datei als Text im Body)
 
-Hinweis: Der Hub liefert nur 24 Stunden Verlauf. Ältere Werte stammen aus der lokalen
-Datenbank, die jede Stunde ergänzt wird.
+Alle Messwerte bleiben dauerhaft in der lokalen Datenbank, es wird nichts automatisch gelöscht.
+Der Hub liefert selbst nur 24 Stunden Verlauf. Ältere Werte kommen aus der Datenbank, die jede
+Stunde ergänzt wird, und aus dem Import.
+
+## Ältere Werte aus der Tapo-App importieren
+
+Die Tapo-App speichert den Verlauf der Sensoren länger (laut Tapo bis zu zwei Jahre, solange der
+Hub online war) und kann ihn per E-Mail exportieren:
+
+1. Tapo-App → Sensor öffnen → **Verlauf** → **Alle anzeigen** → Download-Symbol oben rechts.
+2. E-Mail-Adresse eintragen, möglichst langen Zeitraum und das Intervall **15 Minuten** wählen.
+3. Die Datei aus der E-Mail speichern. Das für jeden Sensor wiederholen.
+4. Im Dashboard unten bei **„Ältere Werte aus der Tapo-App importieren“** den passenden Sensor und
+   die Datei auswählen und auf **Importieren** klicken.
+
+Schon vorhandene Zeitpunkte werden nicht überschrieben, eine Datei kann also gefahrlos mehrfach
+importiert werden. Die Datei enthält keinen Sensornamen. Überschneidet sie sich mit bereits
+gespeicherten Hub-Werten und weicht die Luftfeuchte im Mittel um mehr als 4 Prozentpunkte ab,
+wird der Import abgelehnt, weil dann vermutlich der falsche Sensor gewählt wurde.
+
+## Aktualisieren (Windows)
+
+Doppelklick auf `update.bat`. Das lädt die neueste Version von GitHub und ersetzt die
+Programmdateien. `.env` und der Ordner `data` (die Messwerte) bleiben unverändert. Vorher das
+schwarze Fenster des Dashboards schließen und danach `start.bat` neu starten.
 
 ## Projektstruktur
 
@@ -78,10 +103,11 @@ Datenbank, die jede Stunde ergänzt wird.
 app/
   config.py      Einstellungen aus Umgebungsvariablen
   sensors.py     Abfrage der T310/T315 über den H100 Hub
-  storage.py     SQLite-Speicher (Schreiben, Abfragen, Aufräumen)
+  storage.py     SQLite-Speicher (Schreiben, Abfragen, Import)
+  importer.py    Einlesen der CSV-Exporte aus der Tapo-App
   main.py        FastAPI-App, Hintergrund-Abfrage, API-Routen
   static/        Dashboard (eine HTML-Datei, Chart.js von cdnjs)
-tests/           Tests für den Speicher
+tests/           Tests für Speicher und Import
 ```
 
 ## Tests
