@@ -32,7 +32,13 @@ cp .env.example .env
 
 ## Starten
 
+**Unter Windows** einfach die Datei `start.bat` doppelklicken. Eine Schritt-für-Schritt-Anleitung
+mit Autostart und Handy-Zugriff steht in [ANLEITUNG_WINDOWS.md](ANLEITUNG_WINDOWS.md).
+
+**Auf anderen Systemen** (Terminal):
+
 ```bash
+python run.py
 set -a; source .env; set +a
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
