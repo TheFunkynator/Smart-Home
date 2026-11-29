@@ -191,7 +191,10 @@
   const cardsEl = document.getElementById("cards");
   const statusEl = document.getElementById("status");
   const chartEmptyEl = document.getElementById("chart-empty");
-  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  // Neutrale Grautöne: lesbar auf hellem und dunklem Grund, auch wenn der Browser
+  // die Seite selbst abdunkelt (dann kennt die Seite ihr Farbschema nicht).
+  const CHART_TEXT = "#7b8591";
+  const CHART_GRID = "rgba(128, 128, 128, 0.22)";
   const PALETTE = ["#2b7bd6", "#2e9e5b", "#d9891b", "#8e5bd6", "#d2553f", "#1aa3a3", "#c2417f", "#6b7785"];
 
   const MAX_HOURS = 24 * 365 * 20;  // "Alles"
@@ -246,20 +249,34 @@
     }
   }
 
+  // Fehlen Messwerte (z. B. Hub offline), wird die Linie unterbrochen statt Werte vorzutäuschen.
+  function withGaps(points, gapMs) {
+    const out = [];
+    let prev = null;
+    for (const p of points) {
+      const x = p.ts * 1000;
+      if (prev !== null && x - prev > gapMs) out.push({ x: prev + 1, y: null });
+      out.push({ x, y: p.humidity });
+      prev = x;
+    }
+    return out;
+  }
+
   function renderChart(history) {
+    const gapMs = (history.bucket_s || 900) * 2.5 * 1000;
     const ids = Object.keys(history.sensors);
     chartEmptyEl.hidden = ids.length > 0;
     const datasets = ids.map((id, i) => {
       const s = history.sensors[id];
       return {
         label: s.nickname,
-        data: s.points.map((p) => ({ x: p.ts * 1000, y: p.humidity })),
+        data: withGaps(s.points, gapMs),
         borderColor: PALETTE[i % PALETTE.length],
         backgroundColor: PALETTE[i % PALETTE.length],
         borderWidth: 2,
         pointRadius: 0,
         tension: 0.25,
-        spanGaps: true,
+        spanGaps: false,
       };
     });
 
@@ -292,21 +309,21 @@
             min: xMin,
             max: xMax,
             ticks: {
-              color: css("--muted"),
+              color: CHART_TEXT,
               count: 7,
               callback: tickLabel,
             },
-            grid: { color: css("--border") },
+            grid: { color: CHART_GRID },
           },
           y: {
             min: 0,
             max: 100,
-            ticks: { color: css("--muted"), callback: (v) => `${v} %` },
-            grid: { color: css("--border") },
+            ticks: { color: CHART_TEXT, callback: (v) => `${v} %` },
+            grid: { color: CHART_GRID },
           },
         },
         plugins: {
-          legend: { labels: { color: css("--text"), boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } },
+          legend: { labels: { color: CHART_TEXT, boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } },
           tooltip: {
             callbacks: {
               title: (items) => new Date(items[0].parsed.x).toLocaleString("de-DE"),
