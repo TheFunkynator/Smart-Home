@@ -40,8 +40,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 Danach im Browser `http://<IP-des-Rechners>:8000` öffnen. Auf dem Handy funktioniert
 die Adresse im selben WLAN.
 
-Die Abfrage läuft im Hintergrund alle `POLL_INTERVAL_S` Sekunden (Standard: 60).
-Die Seite aktualisiert sich selbst jede Minute.
+Die Abfrage läuft im Hintergrund alle `POLL_INTERVAL_S` Sekunden. Standard ist
+3600, also einmal pro Stunde. Die Seite lädt sich selbst jede Minute neu, zeigt
+dabei aber nur den zuletzt gespeicherten Stand.
 
 ## Konfiguration
 
@@ -50,7 +51,7 @@ Die Seite aktualisiert sich selbst jede Minute.
 | `TAPO_USERNAME`  | –                 | Tapo-Konto (E-Mail)                         |
 | `TAPO_PASSWORD`  | –                 | Tapo-Konto (Passwort)                       |
 | `TAPO_HUB_IP`    | –                 | Lokale IP des H100 Hubs                     |
-| `POLL_INTERVAL_S`| `60`              | Abfrageintervall in Sekunden                |
+| `POLL_INTERVAL_S`| `3600`            | Abfrageintervall in Sekunden (3600 = stündlich) |
 | `DB_PATH`        | `data/readings.db`| Speicherort der SQLite-Datenbank            |
 | `RETENTION_DAYS` | `90`              | Aufbewahrungsdauer der Messwerte in Tagen   |
 

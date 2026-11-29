@@ -26,7 +26,7 @@ def load_settings() -> Settings:
         tapo_username=_required("TAPO_USERNAME"),
         tapo_password=_required("TAPO_PASSWORD"),
         hub_ip=_required("TAPO_HUB_IP"),
-        poll_interval_s=int(os.environ.get("POLL_INTERVAL_S", "60")),
+        poll_interval_s=int(os.environ.get("POLL_INTERVAL_S", "3600")),
         db_path=os.environ.get("DB_PATH", "data/readings.db"),
         retention_days=int(os.environ.get("RETENTION_DAYS", "90")),
     )
