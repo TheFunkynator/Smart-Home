@@ -1,0 +1,11 @@
+{
+  "name": "Raumklima",
+  "short_name": "Raumklima",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#2b7bd6",
+  "icons": [
+    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
