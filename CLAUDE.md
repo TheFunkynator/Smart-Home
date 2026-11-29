@@ -17,6 +17,15 @@ User-facing docs are in German (README.md, ANLEITUNG_WINDOWS.md).
 - Wants minimal manual steps. Never ask them to paste passwords; credentials live only in `.env` on their PC.
 - You cannot access their PC (Remote Control is not available). They send screenshots or text from the black window.
 
+## Weather feature (`/analyse`)
+- Goal of the user: show a landlord evidence for a thermal bridge at "feuchte Ecke oben" by relating humidity
+  spikes to outdoor weather (Open-Meteo). Location is entered in the web page and stored only in the local
+  DB (rounded to 0.01 deg). Never commit a location.
+- `analysis.py` separates a cold corner (higher RH, same absolute humidity) from extra moisture (higher
+  absolute humidity vs. the "Referenz" sensors). Keep wording as "hint, not proof".
+- Open-Meteo's weather endpoints could not be called from the cloud sandbox (shared IP, HTTP 429), so the real
+  response format was only tested with fixtures. Check the first real run on the user's PC.
+
 ## Rules
 - The repo is public: no secrets or personal data. Only the sensor CSVs in `seed/` were explicitly approved.
 - Never touch `.env` or `data/` (apply_zip protects them). Keep all readings, no automatic deletion.

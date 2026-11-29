@@ -112,6 +112,8 @@
     .chart-wrap { position: relative; height: 320px; }
     .empty { color: var(--muted); padding: 24px 0; text-align: center; }
     .error { color: var(--temp); }
+    .navlink { margin: 0 0 10px; font-size: 0.9375rem; }
+    .navlink a { color: var(--humid); }
     details.panel > summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; }
     details.panel[open] > summary { margin-bottom: 8px; }
 
@@ -146,6 +148,8 @@
     <h1>Raumklima</h1>
     <div class="meta" id="status">Lade Daten …</div>
   </header>
+
+  <p class="navlink"><a href="/analyse">Wetter &amp; Analyse →</a></p>
 
   <section class="cards" id="cards" aria-live="polite"></section>
 

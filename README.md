@@ -91,6 +91,25 @@ importiert werden. Die Datei enthält keinen Sensornamen. Überschneidet sie sic
 gespeicherten Hub-Werten und weicht die Luftfeuchte im Mittel um mehr als 4 Prozentpunkte ab,
 wird der Import abgelehnt, weil dann vermutlich der falsche Sensor gewählt wurde.
 
+## Wetter und Auswertung
+
+Die Seite `/analyse` („Wetter & Analyse“, Link auf der Startseite) hilft herauszufinden, ob die Feuchte an
+einem Sensor mit dem Wetter draußen zusammenhängt, zum Beispiel bei einer Wärmebrücke an der Fassade.
+
+- **Standort:** Dort Ort oder Postleitzahl eingeben (nicht die Adresse). Der Ort wird auf 0,01 Grad
+  (rund 1 km) gerundet nur in der lokalen Datenbank gespeichert, nie im Projekt. Ortssuche und Wetterdaten
+  kommen von [Open-Meteo](https://open-meteo.com/) (kostenlos, ohne Schlüssel, CC BY 4.0).
+- **Wetterdaten:** Stundenwerte für Temperatur, Luftfeuchte, Taupunkt, Regen, Wind und Bewölkung. Sie werden
+  ab dem ersten Sensorwert geholt und alle 6 Stunden aufgefrischt.
+- **Auswertung** (Tageswerte, Rangkorrelation): Zusammenhang der Ecke mit Außentemperatur, Regen und Wind;
+  Vergleich kalter und nasser Tage; die stärksten Anstiege mit dem Wetter zu dem Zeitpunkt.
+- **Vergleich mit den Referenz-Sensoren** (Sensoren mit „Referenz“ im Namen, sonst alle anderen): Eine kalte
+  Stelle zeigt eine höhere relative Feuchte bei gleicher Wassermenge (Wärmebrücke). Kommt mehr Wasser hinzu,
+  steigt die absolute Feuchte (g/m³) gegenüber den Referenzen (z. B. Feuchtigkeit von außen). Die Auswertung
+  trennt beide Fälle. Anstiege werden nach dem Überschuss gegenüber den Referenzen sortiert.
+
+Die Ergebnisse sind Hinweise, kein Beweis: Gemessen wird die Luft am Sensor, nicht die Wandoberfläche.
+
 ## Mitgelieferte Messwerte
 
 Tapo-Exportdateien können auch fest im Projekt liegen, dann entfällt der Import von Hand: Im Ordner
@@ -128,6 +147,8 @@ app/
   sensors.py     Abfrage der T310/T315 über den H100 Hub
   storage.py     SQLite-Speicher (Schreiben, Abfragen, Import)
   importer.py    Einlesen der CSV-Exporte aus der Tapo-App
+  weather.py     Wetterdaten und Ortssuche (Open-Meteo)
+  analysis.py    Auswertung Sensor gegen Wetter und Referenzen
   seed.py        Einmalige Übernahme der mitgelieferten Messwerte (Ordner seed/)
   updater.py     Selbst-Aktualisierung beim Start
   main.py        FastAPI-App, Hintergrund-Abfrage, API-Routen

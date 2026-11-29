@@ -20,6 +20,23 @@ CREATE TABLE IF NOT EXISTS readings (
 );
 CREATE INDEX IF NOT EXISTS readings_ts ON readings (ts);
 
+-- Wetterdaten am Standort der Wohnung (stündlich, Quelle: Open-Meteo)
+CREATE TABLE IF NOT EXISTS weather (
+    ts            INTEGER PRIMARY KEY,   -- Unix-Zeit in Sekunden (UTC), Beginn der Stunde
+    temperature   REAL NOT NULL,         -- °C
+    humidity      REAL,                  -- % relative Luftfeuchte
+    dew_point     REAL,                  -- °C
+    precipitation REAL,                  -- mm in der Stunde
+    wind          REAL,                  -- km/h in 10 m Höhe
+    cloud         REAL                   -- % Bewölkung
+);
+
+-- Einstellungen, die nur auf diesem Rechner gelten (z. B. der Standort)
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 -- Mitgelieferte Messwerte (Ordner seed/), die schon übernommen wurden
 CREATE TABLE IF NOT EXISTS seed_log (
     name   TEXT PRIMARY KEY,
@@ -256,4 +273,82 @@ def history(db_path: str, since_ts: int, bucket_s: int | None = None) -> dict[st
                     "humidity": round(row["humidity"], 1),
                 }
             )
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Einstellungen und Wetter
+
+@dataclass(frozen=True)
+class WeatherRow:
+    ts: int
+    temperature: float
+    humidity: float | None
+    dew_point: float | None
+    precipitation: float | None
+    wind: float | None
+    cloud: float | None
+
+
+def get_setting(db_path: str, key: str) -> str | None:
+    with closing(_connect(db_path)) as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def set_setting(db_path: str, key: str, value: str) -> None:
+    with closing(_connect(db_path)) as conn, conn:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
+
+
+def insert_weather(db_path: str, rows: list[WeatherRow]) -> None:
+    """Speichert Stundenwerte. Vorhandene Stunden werden ersetzt."""
+    if not rows:
+        return
+    with closing(_connect(db_path)) as conn, conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO weather "
+            "(ts, temperature, humidity, dew_point, precipitation, wind, cloud) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (r.ts, r.temperature, r.humidity, r.dew_point, r.precipitation, r.wind, r.cloud)
+                for r in rows
+            ],
+        )
+
+
+def clear_weather(db_path: str) -> None:
+    with closing(_connect(db_path)) as conn, conn:
+        conn.execute("DELETE FROM weather")
+
+
+def weather_rows(db_path: str, since_ts: int = 0) -> list[WeatherRow]:
+    with closing(_connect(db_path)) as conn:
+        return [
+            WeatherRow(**dict(row))
+            for row in conn.execute("SELECT * FROM weather WHERE ts >= ? ORDER BY ts", (since_ts,))
+        ]
+
+
+def weather_span(db_path: str) -> tuple[int, int, int] | None:
+    """(erste Stunde, letzte Stunde, Anzahl) oder None, wenn noch keine Wetterdaten da sind."""
+    with closing(_connect(db_path)) as conn:
+        row = conn.execute("SELECT MIN(ts) AS a, MAX(ts) AS b, COUNT(*) AS n FROM weather").fetchone()
+    return (row["a"], row["b"], row["n"]) if row["n"] else None
+
+
+def hourly_readings(db_path: str) -> dict[str, dict]:
+    """Alle Sensorwerte, je Stunde gemittelt: {device_id: {"nickname": …, "rows": [(ts, °C, %)]}}."""
+    result: dict[str, dict] = {}
+    with closing(_connect(db_path)) as conn:
+        cursor = conn.execute(
+            """
+            SELECT (ts / 3600) * 3600 AS hour, device_id, MAX(nickname) AS nickname,
+                   AVG(temperature) AS temperature, AVG(humidity) AS humidity
+            FROM readings GROUP BY device_id, (ts / 3600) ORDER BY hour
+            """
+        )
+        for row in cursor:
+            entry = result.setdefault(row["device_id"], {"nickname": row["nickname"], "rows": []})
+            entry["rows"].append((row["hour"], row["temperature"], row["humidity"]))
     return result

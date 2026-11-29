@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wetter &amp; Analyse</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f8; --card: #ffffff; --text: #1d2630; --muted: #6b7785; --border: #e1e6ec;
+      --accent: #2b7bd6; --ok: #2e9e5b; --warn: #d9891b; --bad: #d2553f;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #12161b; --card: #1c2229; --text: #e8edf2; --muted: #8d99a6; --border: #2a323b;
+        --accent: #5aa6f0; --ok: #4cc27f; --warn: #f0a94a; --bad: #f07a64;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 1000px; margin: 0 auto; padding: 14px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    h1 { font-size: 1.4rem; margin: 0; }
+    a { color: var(--accent); }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-top: 12px; }
+    .panel h2 { font-size: 1.05rem; margin: 0 0 8px; }
+    .hint { color: var(--muted); font-size: 0.875rem; margin: 0 0 10px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, select, button { font: inherit; }
+    input[type="search"], select { color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+    input[type="search"] { flex: 1 1 180px; }
+    button { color: #fff; background: var(--accent); border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; font-weight: 600; }
+    button.ghost { color: var(--text); background: transparent; border: 1px solid var(--border); font-weight: 500; }
+    button:disabled { opacity: .6; cursor: progress; }
+    .places { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+    .places button { width: 100%; text-align: left; color: var(--text); background: var(--bg); border: 1px solid var(--border); font-weight: 500; }
+    .ok { color: var(--ok); } .fail { color: var(--bad); } .muted { color: var(--muted); }
+    .finding { padding: 10px 0; border-top: 1px solid var(--border); }
+    .finding:first-of-type { border-top: 0; }
+    .finding b { display: block; }
+    .bar { height: 6px; border-radius: 3px; background: var(--border); margin-top: 6px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--accent); }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.875rem; min-width: 560px; }
+    th, td { text-align: right; padding: 6px 8px; border-top: 1px solid var(--border); white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 128px; position: sticky; left: 0; background: var(--card); }
+    td small { display: block; color: var(--muted); font-size: 0.75rem; }
+    th { color: var(--muted); font-weight: 500; border-top: 0; }
+    .chart-wrap { position: relative; height: 260px; }
+    .event { padding: 10px 0; border-top: 1px solid var(--border); font-size: 0.9375rem; }
+    .event:first-of-type { border-top: 0; }
+    .event .when { font-weight: 600; }
+    .tag { display: inline-block; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); margin-right: 4px; }
+    .range { display: flex; gap: 4px; flex-wrap: wrap; }
+    .range button { color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; font-size: 0.875rem; font-weight: 500; }
+    .range button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .head h2 { margin: 0; }
+    .footer { color: var(--muted); font-size: 0.8125rem; margin: 16px 0 24px; }
+    @media (max-width: 640px) { main { padding: 10px; } .panel { padding: 12px; border-radius: 12px; margin-top: 10px; } .chart-wrap { height: 220px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Wetter &amp; Analyse</h1>
+    <a href="/">← Raumklima</a>
+  </header>
+
+  <section class="panel" id="loc-panel">
+    <h2>Standort</h2>
+    <div id="loc-info"></div>
+    <div id="loc-form" hidden>
+      <p class="hint">Gib nur Ort oder Postleitzahl ein, nicht deine Adresse. Der Ort wird auf etwa 1 km gerundet nur auf deinem PC gespeichert.
+        Ortssuche und Wetterdaten kommen von open-meteo.com.</p>
+      <form class="row" id="search-form">
+        <input type="search" id="q" placeholder="Ort oder Postleitzahl" autocomplete="off" required minlength="2">
+        <button type="submit" id="search-btn">Suchen</button>
+      </form>
+      <ul class="places" id="places"></ul>
+      <p id="loc-msg" class="hint" role="status"></p>
+    </div>
+  </section>
+
+  <div id="content"></div>
+
+  <p class="footer">
+    Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0), Stundenwerte aus einem Raster von rund 10 km.
+    Das Wetter an deinem Haus kann abweichen. Alle Aussagen sind Hinweise und kein Beweis.
+  </p>
+</main>
+
+<script>
+(() => {
+  const CHART_TEXT = "#7b8591";
+  const CHART_GRID = "rgba(128, 128, 128, 0.22)";
+  const nf = (v, d = 1) => v === null || v === undefined ? "–" : v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const el = (tag, attrs = {}, text) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const $ = (id) => document.getElementById(id);
+  const getJson = async (url, options) => {
+    const res = await fetch(url, { cache: "no-store", ...options });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Fehler ${res.status}`);
+    return data;
+  };
+
+  let deviceId = null;
+  let rangeDays = 0;           // 0 = alles
+  let charts = {};
+  let pollTimer = null;
+  let knownVersion = null;
+  let lastData = null;
+
+  // ---------------- Standort ----------------
+  function renderLocation(data) {
+    const info = $("loc-info");
+    info.replaceChildren();
+    if (data.location) {
+      const w = data.weather;
+      info.append(el("p", {}, `${data.location.name}`));
+      const line = w
+        ? `Wetterdaten: ${w.hours.toLocaleString("de-DE")} Stunden, bis ${new Date(w.to * 1000).toLocaleDateString("de-DE")}.`
+        : "Noch keine Wetterdaten geladen.";
+      info.append(el("p", { class: "hint" }, line));
+      if (data.status && !data.status.ok) info.append(el("p", { class: "fail" }, data.status.message));
+      else if (data.status && !w) info.append(el("p", { class: "hint" }, data.status.message));
+      const change = el("button", { type: "button", class: "ghost" }, "Ändern");
+      change.addEventListener("click", () => { $("loc-form").hidden = !$("loc-form").hidden; });
+      info.append(change);
+      if (data.status && !data.status.ok) {
+        const retry = el("button", { type: "button", class: "ghost", style: "margin-left:8px" }, "Erneut versuchen");
+        retry.addEventListener("click", () => saveLocation(data.location));
+        info.append(retry);
+      }
+      $("loc-form").hidden = true;
+    } else {
+      info.append(el("p", {}, "Für die Auswertung braucht die Seite den Ort deiner Wohnung, um das Wetter dort abzufragen."));
+      $("loc-form").hidden = false;
+    }
+  }
+
+  $("search-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const list = $("places"), msg = $("loc-msg"), btn = $("search-btn");
+    list.replaceChildren(); msg.className = "hint"; msg.textContent = "Suche …"; btn.disabled = true;
+    try {
+      const { places } = await getJson(`/api/geocode?q=${encodeURIComponent($("q").value.trim())}`);
+      msg.textContent = places.length ? "Wähle den passenden Ort:" : "Nichts gefunden. Versuche es mit der Postleitzahl oder einem größeren Nachbarort.";
+      for (const p of places) {
+        const b = el("button", { type: "button" }, p.name);
+        b.addEventListener("click", () => saveLocation(p));
+        const li = el("li"); li.append(b); list.append(li);
+      }
+    } catch (err) {
+      msg.className = "fail"; msg.textContent = err.message;
+    } finally { btn.disabled = false; }
+  });
+
+  async function saveLocation(place) {
+    const msg = $("loc-msg");
+    msg.className = "hint"; msg.textContent = "Speichere …";
+    try {
+      await getJson("/api/location", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: place.name, lat: place.lat, lon: place.lon }),
+      });
+      $("places").replaceChildren();
+      msg.textContent = "Wetterdaten werden geladen. Das kann einen Moment dauern.";
+      load();
+      // bis die Wetterdaten da sind, alle paar Sekunden nachsehen
+      clearInterval(pollTimer);
+      let tries = 0;
+      pollTimer = setInterval(async () => {
+        tries += 1;
+        const data = await load();
+        if ((data && (data.weather || (data.status && !data.status.ok))) || tries > 40) clearInterval(pollTimer);
+      }, 5000);
+    } catch (err) { msg.className = "fail"; msg.textContent = err.message; }
+  }
+
+  // ---------------- Auswertung ----------------
+  const dayMs = (iso) => new Date(iso + "T12:00:00").getTime();
+
+  function destroyCharts() { for (const c of Object.values(charts)) c.destroy(); charts = {}; }
+
+  function panel(title, ...children) {
+    const p = el("section", { class: "panel" });
+    p.append(el("h2", {}, title), ...children);
+    return p;
+  }
+
+  function renderContent(data) {
+    destroyCharts();
+    const root = $("content");
+    root.replaceChildren();
+    const report = data.report;
+    if (!report) { root.append(panel("Auswertung", el("p", { class: "hint" }, "Noch keine Sensordaten vorhanden."))); return; }
+
+    // Sensorwahl
+    const select = el("select", { id: "sensor", "aria-label": "Sensor" });
+    for (const s of data.sensors) {
+      const o = el("option", { value: s.device_id }, s.nickname + (s.is_reference ? " (Referenz)" : ""));
+      if (s.device_id === data.device_id) o.selected = true;
+      select.append(o);
+    }
+    select.addEventListener("change", () => { deviceId = select.value; load(); });
+    const pick = el("section", { class: "panel" });
+    const r = el("div", { class: "row" });
+    r.append(el("span", {}, "Auswerten für:"), select);
+    pick.append(r);
+    root.append(pick);
+
+    if (!data.location) return;
+    for (const note of report.notes || []) root.append(panel("Hinweis", el("p", {}, note)));
+    if (!data.weather) return;
+
+    // Zusammenhänge
+    if (report.correlations.length) {
+      const p = panel(`Was hängt mit der Feuchte „${report.target}“ zusammen?`,
+        el("p", { class: "hint" }, `Auswertung von ${report.days_with_data} Tagen (${report.period.from} bis ${report.period.to}). Verglichen mit: ${report.references.join(", ") || "keinem Referenzraum"}.`));
+      for (const c of report.correlations) {
+        const f = el("div", { class: "finding" });
+        f.append(el("b", {}, c.label), el("span", {}, c.text),
+          el("span", { class: "muted" }, ` (Stärke ${nf(Math.abs(c.r), 2)}, ${c.n} Tage)`));
+        const bar = el("div", { class: "bar" }); const i = el("i"); i.style.width = `${Math.round(Math.abs(c.r) * 100)}%`;
+        bar.append(i); f.append(bar); p.append(f);
+      }
+      root.append(p);
+    }
+
+    // Tabelle: kalte vs. milde Tage
+    if (report.bins.length) {
+      const t = el("table"); const head = el("tr");
+      for (const h of ["Tage", "Anzahl", "Ecke %", "Referenz %", "Ecke kälter um °C", "Mehr Wasser g/m³", "Außen °C", "Regen mm/Tag"]) head.append(el("th", {}, h));
+      t.append(head);
+      for (const b of report.bins) {
+        const tr = el("tr");
+        const cells = [null, b.days, nf(b.rh_mean), nf(b.ref_rh), b.d_t === null ? "–" : nf(-b.d_t), b.d_ah === null ? "–" : (b.d_ah > 0 ? "+" : "") + nf(b.d_ah, 2), nf(b.out_t), nf(b.rain)];
+        cells.forEach((v, i) => {
+          const td = el("td");
+          if (i === 0) { td.append(el("b", {}, b.label), el("small", {}, b.rule)); } else { td.textContent = String(v); }
+          tr.append(td);
+        });
+        t.append(tr);
+      }
+      const wrap = el("div", { class: "scroll" }); wrap.append(t);
+      root.append(panel("Kalte und nasse Tage im Vergleich",
+        el("p", { class: "hint" }, "Ist die Ecke an kalten Tagen deutlich kälter als die Referenz, bei gleicher Wassermenge, spricht das für Auskühlung (z. B. Wärmebrücke). Kommt nach Regen mehr Wasser hinzu („Mehr Wasser“ steigt), spricht das für Feuchtigkeit von außen."),
+        wrap));
+    }
+
+    // Diagramme
+    root.append(chartPanel("Verlauf der Feuchte (Tagesmittel)", "c-rh"));
+    root.append(chartPanel("Wetter draußen: Temperatur und Regen", "c-wx"));
+    root.append(chartPanel("Feuchte der Ecke je nach Außentemperatur", "c-sc", "Jeder Punkt ist ein Tag. Liegen die Punkte von links oben nach rechts unten, ist die Ecke bei Kälte feuchter."));
+
+    // Spitzen
+    if (report.events.length) {
+      const p = panel("Stärkste Anstiege der Feuchte", el("p", { class: "hint" }, "Sortiert nach dem Überschuss der Ecke: Anstieg der Ecke gegenüber den vorangegangenen 12 Stunden minus Anstieg der Referenz-Räume. Steigen alle Räume gleich, ist das normal (Tagesgang, Duschen, Wetter). Auffällig sind Anstiege nur in der Ecke."));
+      const s = report.event_summary;
+      if (s) {
+        p.append(el("p", {}, `An den ${s.event_days} Tagen mit den stärksten Anstiegen lag die Außentemperatur im Schnitt bei ${nf(s.out_t_events)} °C (an den übrigen Tagen ${nf(s.out_t_others)} °C). Regen in den letzten 3 Tagen: ${nf(s.rain_3d_events)} mm (übrige Tage ${nf(s.rain_3d_others)} mm).`));
+      }
+      for (const e of [...report.events].sort((a, b) => b.excess - a.excess)) {
+        const div = el("div", { class: "event" });
+        const when = new Date(e.ts * 1000).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+        div.append(el("div", { class: "when" }, `${when} Uhr: ${nf(e.rh_before, 0)} → ${nf(e.rh_peak, 0)} % (+${nf(e.rise, 0)})`));
+        if (e.ref_rise !== null) {
+          const ref = `Referenz +${nf(e.ref_rise, 0)}`;
+          const text = e.excess < 3 ? `Alle Räume gleichzeitig (${ref})`
+            : e.ref_rise < 3 ? `Nur in der Ecke (${ref})`
+            : `In allen Räumen, in der Ecke stärker (${ref}, Ecke ${nf(e.excess, 0)} Punkte mehr)`;
+          div.append(el("div", {}, text));
+        }
+        const bits = [];
+        if (e.out_t !== null) bits.push(`Außen ${nf(e.out_t)} °C` + (e.out_t_change !== null ? ` (${e.out_t_change > 0 ? "+" : ""}${nf(e.out_t_change)} in 12 Std.)` : ""));
+        if (e.rain_24h !== null) bits.push(`Regen ${nf(e.rain_24h)} mm in 24 Std.`);
+        if (e.wind !== null) bits.push(`Wind ${nf(e.wind, 0)} km/h`);
+        div.append(el("div", { class: "muted" }, bits.join(" · ")));
+        p.append(div);
+      }
+      root.append(p);
+    }
+
+    root.append(panel("Was diese Auswertung kann und was nicht",
+      el("p", { class: "hint" }, "Gemessen wird die Luft an den Sensoren, nicht die Oberfläche der Wand. Ein Zusammenhang mit der Außentemperatur oder dem Regen ist ein Hinweis auf die Ursache, aber kein Beweis. Lüften, Heizen, Duschen und Kochen beeinflussen die Werte ebenfalls. Für ein Gespräch mit dem Vermieter belastbarer sind eine Messung der Wandoberfläche (z. B. Wärmebildkamera) oder ein Gutachten. Von Anfang September bis Mitte November fehlen Messwerte, weil der Hub damals nichts aufgezeichnet hat.")));
+
+    drawCharts(report);
+  }
+
+  function chartPanel(title, id, hint) {
+    const p = el("section", { class: "panel" });
+    const head = el("div", { class: "head" });
+    head.append(el("h2", {}, title));
+    if (id === "c-rh") {
+      const range = el("div", { class: "range", role: "group", "aria-label": "Zeitraum" });
+      for (const [label, days] of [["30 Tage", 30], ["90 Tage", 90], ["Alles", 0]]) {
+        const b = el("button", { type: "button", "aria-pressed": String(days === rangeDays) }, label);
+        b.addEventListener("click", () => { rangeDays = days; if (lastData) renderContent(lastData); });
+        range.append(b);
+      }
+      head.append(range);
+    }
+    p.append(head);
+    if (hint) p.append(el("p", { class: "hint" }, hint));
+    const wrap = el("div", { class: "chart-wrap" }); wrap.append(el("canvas", { id }));
+    p.append(wrap);
+    return p;
+  }
+
+  function drawCharts(report) {
+    if (typeof Chart === "undefined") return;
+    const all = report.daily;
+    const days = rangeDays > 0 ? all.slice(-rangeDays) : all;
+    const x = (d) => dayMs(d.date);
+    const xMin = days.length ? x(days[0]) : 0, xMax = days.length ? x(days[days.length - 1]) : 1;
+    const spanDays = (xMax - xMin) / 86400000;
+    const tick = (v) => new Date(v).toLocaleDateString("de-DE", spanDays > 300 ? { month: "2-digit", year: "2-digit" } : { day: "2-digit", month: "2-digit" });
+    const xAxis = { type: "linear", min: xMin, max: xMax, ticks: { color: CHART_TEXT, count: 6, callback: tick }, grid: { color: CHART_GRID } };
+    const legend = { labels: { color: CHART_TEXT, boxWidth: 12, boxHeight: 12, padding: 10, font: { size: 12 } } };
+    const common = { responsive: true, maintainAspectRatio: false, interaction: { mode: "nearest", axis: "x", intersect: false } };
+    const line = (label, key, color, extra = {}) => ({ label, data: days.map((d) => ({ x: x(d), y: d[key] })), borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, spanGaps: false, tension: 0.2, ...extra });
+
+    charts.rh = new Chart($("c-rh"), {
+      type: "line",
+      data: { datasets: [line(report.target, "rh_mean", "#2b7bd6"), line("Referenz", "ref_rh", "#2e9e5b")] },
+      options: { ...common, scales: { x: xAxis, y: { ticks: { color: CHART_TEXT, callback: (v) => `${v} %` }, grid: { color: CHART_GRID } } }, plugins: { legend } },
+    });
+    charts.wx = new Chart($("c-wx"), {
+      data: {
+        datasets: [
+          { type: "bar", label: "Regen (mm pro Tag)", data: days.map((d) => ({ x: x(d), y: d.rain })), backgroundColor: "rgba(90,166,240,0.55)", yAxisID: "y1", barThickness: spanDays > 120 ? 2 : 4 },
+          line("Außentemperatur (°C)", "out_t", "#d2553f", { type: "line", yAxisID: "y" }),
+        ],
+      },
+      options: { ...common, scales: { x: xAxis,
+        y: { position: "left", ticks: { color: CHART_TEXT, callback: (v) => `${v} °` }, grid: { color: CHART_GRID } },
+        y1: { position: "right", beginAtZero: true, ticks: { color: CHART_TEXT, callback: (v) => `${v} mm` }, grid: { drawOnChartArea: false } } }, plugins: { legend } },
+    });
+    const pts = report.daily.filter((d) => d.rh_mean !== null && d.out_t !== null);
+    const dot = (d) => ({ x: d.out_t, y: d.rh_mean, date: d.date, rain: d.rain_3d });
+    charts.sc = new Chart($("c-sc"), {
+      type: "scatter",
+      data: { datasets: [
+        { label: "trocken (unter 5 mm Regen in 3 Tagen)", data: pts.filter((d) => (d.rain_3d ?? 0) < 5).map(dot), backgroundColor: "rgba(217,137,27,0.8)", pointRadius: 3 },
+        { label: "nass (ab 5 mm in 3 Tagen)", data: pts.filter((d) => (d.rain_3d ?? 0) >= 5).map(dot), backgroundColor: "rgba(90,166,240,0.85)", pointRadius: 3 },
+      ] },
+      options: { ...common, interaction: { mode: "nearest", intersect: true },
+        scales: { x: { title: { display: true, text: "Außentemperatur (Tagesmittel, °C)", color: CHART_TEXT }, ticks: { color: CHART_TEXT }, grid: { color: CHART_GRID } },
+                  y: { title: { display: true, text: "Feuchte der Ecke (%)", color: CHART_TEXT }, ticks: { color: CHART_TEXT }, grid: { color: CHART_GRID } } },
+        plugins: { legend, tooltip: { callbacks: { label: (i) => `${new Date(i.raw.date).toLocaleDateString("de-DE")}: ${nf(i.raw.y, 0)} % bei ${nf(i.raw.x)} °C` } } } },
+    });
+  }
+
+  // ---------------- Laden ----------------
+  async function load() {
+    try {
+      const data = await getJson("/api/analysis" + (deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : ""));
+      deviceId = data.device_id || deviceId;
+      lastData = data;
+      renderLocation(data);
+      renderContent(data);
+      return data;
+    } catch (err) {
+      $("content").replaceChildren(panel("Fehler", el("p", { class: "fail" }, err.message)));
+      return null;
+    }
+  }
+
+  async function checkVersion() {
+    try {
+      const { version } = await getJson("/api/version");
+      if (knownVersion !== null && version !== knownVersion) location.reload();
+      knownVersion = version;
+    } catch (err) { /* Server startet gerade neu */ }
+  }
+
+  load();
+  checkVersion();
+  setInterval(checkVersion, 15000);
+  setInterval(() => { if (!document.hidden && !document.activeElement?.matches?.("input, select")) load(); }, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
