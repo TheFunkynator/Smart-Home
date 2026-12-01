@@ -57,13 +57,10 @@ def init_db(db_path: str) -> None:
         conn.executescript(SCHEMA)
 
 
-def insert_readings(db_path: str, ts: int, readings: list[Reading]) -> None:
-    if not readings:
+def _insert(db_path: str, rows: list[tuple]) -> None:
+    """Doppelte Zeitpunkte pro Sensor werden ersetzt, Abfragen lassen sich gefahrlos wiederholen."""
+    if not rows:
         return
-    rows = [
-        (ts, r.device_id, r.nickname, r.temperature, r.humidity, int(r.online))
-        for r in readings
-    ]
     with closing(_connect(db_path)) as conn, conn:
         conn.executemany(
             "INSERT OR REPLACE INTO readings "
@@ -71,24 +68,14 @@ def insert_readings(db_path: str, ts: int, readings: list[Reading]) -> None:
             "VALUES (?, ?, ?, ?, ?, ?)",
             rows,
         )
+
+
+def insert_readings(db_path: str, ts: int, readings: list[Reading]) -> None:
+    _insert(db_path, [(ts, r.device_id, r.nickname, r.temperature, r.humidity, int(r.online)) for r in readings])
 
 
 def insert_history(db_path: str, points: list[HistoryPoint]) -> None:
-    """Speichert Verlaufswerte. Doppelte Zeitpunkte pro Sensor werden ersetzt,
-    sodass sich überlappende Abfragen gefahrlos wiederholen lassen."""
-    if not points:
-        return
-    rows = [
-        (p.ts, p.device_id, p.nickname, p.temperature, p.humidity, int(p.online))
-        for p in points
-    ]
-    with closing(_connect(db_path)) as conn, conn:
-        conn.executemany(
-            "INSERT OR REPLACE INTO readings "
-            "(ts, device_id, nickname, temperature, humidity, online) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            rows,
-        )
+    _insert(db_path, [(p.ts, p.device_id, p.nickname, p.temperature, p.humidity, int(p.online)) for p in points])
 
 
 class ImportRejected(ValueError):

@@ -38,9 +38,10 @@ async def _poll_forever(poller: HubPoller, settings: Settings, wakeup: asyncio.E
         try:
             result = await poller.poll()
             ts = int(time.time())
-            storage.insert_readings(settings.db_path, ts, result.readings)
-            storage.insert_history(settings.db_path, result.history)
-            if seed.apply_seeds(settings.db_path, settings.timezone):
+            # Datenbankzugriffe in einem Thread, damit die Webseite währenddessen nicht stockt
+            await run_in_threadpool(storage.insert_readings, settings.db_path, ts, result.readings)
+            await run_in_threadpool(storage.insert_history, settings.db_path, result.history)
+            if await run_in_threadpool(seed.apply_seeds, settings.db_path, settings.timezone):
                 wakeup.set()  # ältere Messwerte -> Wetter dafür nachholen
             log.info(
                 "%d aktuelle Werte, %d Verlaufswerte gespeichert",

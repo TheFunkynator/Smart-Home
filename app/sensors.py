@@ -85,24 +85,28 @@ class HubPoller:
                     )
                 )
 
-                handler = await self._hub.t31x(device_id=child.device_id)
-                records = await handler.get_temperature_humidity_records()
-                for rec in records.records:
-                    recorded = rec.recorded_at
-                    if recorded.tzinfo is None:
-                        recorded = recorded.replace(tzinfo=timezone.utc)
-                    history.append(
-                        HistoryPoint(
-                            device_id=child.device_id,
-                            nickname=nickname,
-                            ts=int(recorded.timestamp()),
-                            temperature=round(
-                                _to_celsius(rec.temperature, records.temperature_unit), 1
-                            ),
-                            humidity=int(rec.humidity),
-                            online=online,
+                try:
+                    handler = await self._hub.t31x(device_id=child.device_id)
+                    records = await handler.get_temperature_humidity_records()
+                    for rec in records.records:
+                        recorded = rec.recorded_at
+                        if recorded.tzinfo is None:
+                            recorded = recorded.replace(tzinfo=timezone.utc)
+                        history.append(
+                            HistoryPoint(
+                                device_id=child.device_id,
+                                nickname=nickname,
+                                ts=int(recorded.timestamp()),
+                                temperature=round(
+                                    _to_celsius(rec.temperature, records.temperature_unit), 1
+                                ),
+                                humidity=int(rec.humidity),
+                                online=online,
+                            )
                         )
-                    )
+                except Exception:
+                    # Ein Sensor ohne Verlauf soll die aktuellen Werte aller anderen nicht verhindern
+                    log.exception("Verlauf von %s konnte nicht gelesen werden", nickname)
         except Exception:
             self._hub = None
             raise
