@@ -30,7 +30,8 @@ STATIC_DIR = Path(__file__).parent / "static"
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
 RESTART_EXIT_CODE = 75  # run.py startet das Programm bei diesem Code neu
 STARTED_AT = str(time.time())
-WEATHER_INTERVAL_S = 6 * 3600
+WEATHER_INTERVAL_S = 3600  # stündlich, damit die Anzeige „Draußen“ aktuell bleibt
+OUTDOOR_MAX_AGE_S = 6 * 3600  # ältere Wetterwerte werden nicht mehr als aktuell gezeigt
 
 
 async def _poll_forever(poller: HubPoller, settings: Settings, wakeup: asyncio.Event) -> None:
@@ -159,7 +160,12 @@ def version() -> dict:
 def sensors() -> dict:
     settings: Settings = app.state.settings
     now = int(time.time())
+    w = storage.latest_weather(settings.db_path, now)
     return {
+        "outdoor": {
+            "ts": w.ts, "temperature": w.temperature, "humidity": w.humidity,
+            "precipitation": w.precipitation, "wind": w.wind,
+        } if w and now - w.ts <= OUTDOOR_MAX_AGE_S else None,
         "sensors": [
             {
                 "device_id": r.device_id,

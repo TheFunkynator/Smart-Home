@@ -108,8 +108,25 @@
     return node;
   }
 
-  function renderCards(sensors) {
+  function outdoorCard(o) {
+    const clock = new Date(o.ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const nf = (v, d = 0) => v.toLocaleString("de-DE", { maximumFractionDigits: d });
+    const bits = [];
+    if (o.humidity !== null) bits.push(`Feuchte ${nf(o.humidity)} %`);
+    if (o.wind !== null) bits.push(`Wind ${nf(o.wind)} km/h`);
+    if (o.precipitation !== null) bits.push(`Regen ${nf(o.precipitation, 1)} mm`);
+    const head = el("div", { class: "card-head" });
+    head.append(el("span", { class: "name" }, "Draußen"));
+    const hum = el("div", { class: "humidity" });
+    hum.append(nf(o.temperature, 1), el("small", {}, "°C"));
+    const card = el("article", { class: "card" });
+    card.append(head, hum, el("div", { class: "updated" }, bits.join(" · ")), el("div", { class: "updated" }, `Wetter, Stand ${clock} Uhr`));
+    return card;
+  }
+
+  function renderCards(sensors, outdoor) {
     cardsEl.replaceChildren();
+    if (outdoor) cardsEl.append(outdoorCard(outdoor));
     if (sensors.length === 0) {
       cardsEl.append(el("div", { class: "empty" }, "Keine Sensoren gefunden."));
       return;
@@ -263,7 +280,7 @@
       statusEl.textContent = `Fehler beim Laden: ${err.message}`;
       return;
     }
-    renderCards(sensors.sensors);
+    renderCards(sensors.sensors, sensors.outdoor);
     fillSensorSelect(sensors.sensors);
     lastHistory = history;
     if (typeof Chart === "undefined") {

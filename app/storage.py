@@ -317,6 +317,13 @@ def weather_rows(db_path: str, since_ts: int = 0) -> list[WeatherRow]:
         ]
 
 
+def latest_weather(db_path: str, max_ts: int) -> WeatherRow | None:
+    """Die neueste Wetterstunde bis `max_ts` (Vorhersagestunden zählen nicht)."""
+    with closing(_connect(db_path)) as conn:
+        row = conn.execute("SELECT * FROM weather WHERE ts <= ? ORDER BY ts DESC LIMIT 1", (max_ts,)).fetchone()
+    return WeatherRow(**dict(row)) if row else None
+
+
 def weather_span(db_path: str) -> tuple[int, int, int] | None:
     """(erste Stunde, letzte Stunde, Anzahl) oder None, wenn noch keine Wetterdaten da sind."""
     with closing(_connect(db_path)) as conn:

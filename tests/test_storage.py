@@ -37,6 +37,12 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(latest["a"].ts, now - 60)
         self.assertEqual(latest["b"].humidity, 70)
 
+    def test_latest_weather_ignores_forecast_hours(self) -> None:
+        rows = [storage.WeatherRow(ts, t, None, None, None, None, None) for ts, t in ((100, 5.0), (200, 6.0), (300, 7.0))]
+        storage.insert_weather(self.db, rows)
+        self.assertEqual(storage.latest_weather(self.db, 250).temperature, 6.0)
+        self.assertIsNone(storage.latest_weather(self.db, 50))
+
     def test_history_filters_by_time_and_groups_by_sensor(self) -> None:
         now = int(time.time())
         storage.insert_readings(self.db, now - 10 * 3600, [_reading("a", "Wohnzimmer", 30)])
