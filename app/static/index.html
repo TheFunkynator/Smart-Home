@@ -17,14 +17,16 @@
 </head>
 <body>
 <main>
-  <header>
-    <h1>Raumklima</h1>
-    <div class="meta" id="status">Lade Daten …</div>
+  <header class="top">
+    <div>
+      <h1>Zuhause</h1>
+      <div class="meta" id="status">Lade Daten …</div>
+    </div>
+    <a class="pill" href="/analyse">Analyse</a>
   </header>
 
-  <a class="row-link" href="/analyse">Wetter &amp; Analyse</a>
-
-  <section class="cards" id="cards" aria-live="polite"></section>
+  <div id="hero"></div>
+  <section class="tiles" id="cards" aria-live="polite"></section>
 
   <section class="panel">
     <div class="panel-head">
@@ -47,12 +49,8 @@
   </section>
 
   <details class="panel">
-    <summary>Ältere Werte aus der Tapo-App importieren</summary>
-    <p class="hint">
-      In der Tapo-App: Sensor öffnen → Verlauf → „Alle anzeigen“ → Download-Symbol → Intervall
-      15 Minuten → Export. Die Datei kommt per E-Mail. Wähle hier den passenden Sensor und die Datei aus.
-      Bereits vorhandene Werte werden nicht überschrieben.
-    </p>
+    <summary>Daten importieren</summary>
+    <p class="hint">Tapo-App → Sensor → Verlauf → Export (15 Min.). Vorhandene Werte bleiben unverändert.</p>
     <form class="import-form" id="import-form">
       <label>Sensor
         <select id="import-sensor" required></select>
@@ -108,46 +106,89 @@
     return node;
   }
 
-  function outdoorCard(o) {
+  const ICON = {
+    temp: '<path d="M10 14.5V5a2 2 0 1 1 4 0v9.5a4 4 0 1 1-4 0z"/>',
+    drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+    wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h8"/>',
+    rain: '<path d="M7 18l-1 3M12 18l-1 3M17 18l-1 3M7 15a5 5 0 1 1 1.5-9.7A6 6 0 0 1 20 8a4 4 0 0 1-1 7z"/>',
+  };
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "ico");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = ICON[name];  // feste Zeichenfolgen, keine Messwerte
+    return svg;
+  }
+  function stat(name, text) {
+    const s = el("span", { class: "stat" });
+    s.append(icon(name), text);
+    return s;
+  }
+  const nf = (v, d = 0) => v.toLocaleString("de-DE", { maximumFractionDigits: d });
+
+  function renderHero(o) {
+    const hero = document.getElementById("hero");
+    hero.replaceChildren();
+    if (!o) return;
     const clock = new Date(o.ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-    const nf = (v, d = 0) => v.toLocaleString("de-DE", { maximumFractionDigits: d });
-    const bits = [];
-    if (o.humidity !== null) bits.push(`Feuchte ${nf(o.humidity)} %`);
-    if (o.wind !== null) bits.push(`Wind ${nf(o.wind)} km/h`);
-    if (o.precipitation !== null) bits.push(`Regen ${nf(o.precipitation, 1)} mm`);
-    const head = el("div", { class: "card-head" });
-    head.append(el("span", { class: "name" }, "Draußen"));
-    const hum = el("div", { class: "humidity" });
-    hum.append(nf(o.temperature, 1), el("small", {}, "°C"));
-    const card = el("article", { class: "card" });
-    card.append(head, hum, el("div", { class: "updated" }, bits.join(" · ")), el("div", { class: "updated" }, `Wetter, Stand ${clock} Uhr`));
-    return card;
+    const left = el("div");
+    const big = el("div", { class: "big" });
+    big.append(nf(o.temperature, 1), el("small", {}, "°C"));
+    left.append(el("div", { class: "kicker" }, "Draußen"), big);
+    const right = el("div", { class: "stats" });
+    if (o.humidity !== null) right.append(stat("drop", `${nf(o.humidity)} %`));
+    if (o.wind !== null) right.append(stat("wind", `${nf(o.wind)} km/h`));
+    if (o.precipitation !== null) right.append(stat("rain", `${nf(o.precipitation, 1)} mm`));
+    const card = el("article", { class: "hero" });
+    card.append(left, right, el("div", { class: "stamp" }, `Stand ${clock} Uhr`));
+    hero.append(card);
   }
 
-  function renderCards(sensors, outdoor) {
+  // Kleiner 24-Stunden-Verlauf unter der Kachel
+  function sparkline(points) {
+    if (!points || points.length < 2) return null;
+    const NS = "http://www.w3.org/2000/svg";
+    const t0 = points[0].ts, t1 = points[points.length - 1].ts;
+    const ys = points.map((p) => p.humidity);
+    const lo = Math.min(...ys), hi = Math.max(...ys), span = Math.max(hi - lo, 6);
+    const xy = points.map((p) => `${(((p.ts - t0) / Math.max(t1 - t0, 1)) * 100).toFixed(1)},${(28 - ((p.humidity - lo) / span) * 24).toFixed(1)}`);
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 100 32");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("class", "spark");
+    svg.setAttribute("aria-hidden", "true");
+    const area = document.createElementNS(NS, "polygon");
+    area.setAttribute("points", `0,32 ${xy.join(" ")} 100,32`);
+    area.setAttribute("class", "spark-area");
+    const line = document.createElementNS(NS, "polyline");
+    line.setAttribute("points", xy.join(" "));
+    line.setAttribute("class", "spark-line");
+    svg.append(area, line);
+    return svg;
+  }
+
+  function renderCards(sensors, trend) {
     cardsEl.replaceChildren();
-    if (outdoor) cardsEl.append(outdoorCard(outdoor));
     if (sensors.length === 0) {
       cardsEl.append(el("div", { class: "empty" }, "Keine Sensoren gefunden."));
       return;
     }
     for (const s of sensors) {
       const b = s.online ? band(s.humidity) : { cls: "band-offline", text: "offline" };
-      const head = el("div", { class: "card-head" });
-      head.append(el("span", { class: "name" }, s.nickname));
-      head.append(el("span", { class: `badge ${b.cls}` }, b.text));
-
-      const hum = el("div", { class: `humidity ${b.cls}` });
-      hum.append(String(s.humidity), el("small", {}, "%"));
-
-      const card = el("article", { class: "card" });
+      const big = el("div", { class: "big" });
+      big.append(String(s.humidity), el("small", {}, "%"));
+      const meta = el("div", { class: "meta-row" });
+      meta.append(stat("temp", `${s.temperature.toFixed(1).replace(".", ",")} °C`), el("span", { class: "ago" }, ageText(s.age_s)));
+      const card = el("article", { class: `tile ${b.cls}` });
       card.append(
-        head,
-        hum,
-        el("div", { class: "label" }, "Luftfeuchtigkeit"),
-        el("div", { class: "temp" }, `${s.temperature.toFixed(1)} °C`),
-        el("div", { class: "updated" }, `Gemessen ${ageText(s.age_s)}${s.online ? "" : " · vom Hub als offline gemeldet"}`),
+        el("div", { class: "name" }, s.nickname),
+        el("div", { class: "state" }, b.text),
+        big,
+        meta,
       );
+      const spark = sparkline(trend && trend.sensors[s.device_id] && trend.sensors[s.device_id].points);
+      if (spark) card.append(spark);
       cardsEl.append(card);
     }
   }
@@ -269,18 +310,20 @@
 
   async function refresh() {
     if (await checkVersion()) return;
-    let sensors, history;
+    let sensors, history, trend;
     try {
       [sensors, history] = await Promise.all([
         getJson("/api/sensors"),
         getJson(`/api/history?hours=${rangeHours > 0 ? rangeHours : MAX_HOURS}`),
       ]);
+      trend = rangeHours === 24 ? history : await getJson("/api/history?hours=24");
     } catch (err) {
       statusEl.classList.add("error");
       statusEl.textContent = `Fehler beim Laden: ${err.message}`;
       return;
     }
-    renderCards(sensors.sensors, sensors.outdoor);
+    renderHero(sensors.outdoor);
+    renderCards(sensors.sensors, trend);
     fillSensorSelect(sensors.sensors);
     lastHistory = history;
     if (typeof Chart === "undefined") {
